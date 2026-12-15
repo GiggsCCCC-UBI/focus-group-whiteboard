@@ -1,0 +1,2447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Collaborative Whiteboard</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #0f1117; --surface: #1a1d27; --surface2: #252937; --border: #3a3f52;
+  --text: #e8eaf0; --text-dim: #9ca3b8; --accent: #6c5ce7; --accent2: #00cec9;
+  --green: #00b894; --red: #e74c3c; --orange: #fdcb6e; --blue: #3498db;
+  --radius: 10px; --shadow: 0 2px 12px rgba(0,0,0,0.3);
+}
+body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* ===== LOGIN ===== */
+#login-screen { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+.login-card { background: var(--surface); border-radius: var(--radius); padding: 40px; max-width: 420px; width: 100%; box-shadow: var(--shadow); }
+.login-card h1 { font-size: 1.3em; margin-bottom: 4px; }
+.login-card .subtitle { color: var(--text-dim); font-size: 0.85em; margin-bottom: 24px; }
+.login-card .field { margin-bottom: 16px; }
+.login-card label { display: block; font-size: 0.8em; color: var(--text-dim); margin-bottom: 6px; }
+.login-card input, .login-card select { width: 100%; padding: 10px 14px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95em; }
+.login-card input:focus { outline: none; border-color: var(--accent); }
+.login-card .role-tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+.login-card .role-tab { flex: 1; padding: 10px; text-align: center; border-radius: 8px; cursor: pointer; background: var(--surface2); border: 2px solid transparent; font-size: 0.85em; transition: all 0.2s; }
+.login-card .role-tab.active { border-color: var(--accent); background: rgba(108,92,231,0.15); }
+.login-card .btn-join { width: 100%; padding: 12px; background: var(--accent); color: #fff; border: none; border-radius: 8px; font-size: 1em; cursor: pointer; transition: background 0.2s; }
+.login-card .btn-join:hover { background: #5b4bd6; }
+.login-error { color: var(--red); font-size: 0.85em; margin-top: 12px; text-align: center; }
+
+/* ===== MAIN LAYOUT ===== */
+#app { display: none; }
+#app.active { display: flex; flex-direction: column; height: 100vh; }
+
+/* TOP BAR */
+.topbar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.topbar .session-info { font-size: 0.8em; color: var(--text-dim); }
+.topbar .session-info b { color: var(--accent2); }
+.topbar .timer-display { font-family: 'Courier New', monospace; font-size: 1.1em; font-weight: bold; color: var(--orange); min-width: 60px; }
+.topbar .nav-btns { display: flex; gap: 4px; align-items: center; }
+.topbar .nav-btn { padding: 6px 12px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); cursor: pointer; font-size: 0.8em; transition: all 0.2s; }
+.topbar .nav-btn:hover { background: var(--accent); border-color: var(--accent); }
+.topbar .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.topbar .nav-topic-name { font-size: 0.8em; font-weight: 600; color: var(--text); max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.topbar .nav-divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.topbar .page-code { background: var(--accent); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 0.75em; font-weight: bold; }
+.topbar .spacer { flex: 1; }
+.topbar .participants-count { font-size: 0.8em; color: var(--green); }
+
+/* MODERATOR SPECIFIC */
+.topbar.moderator { background: linear-gradient(90deg, #1a1d27, #252937); }
+.topbar .btn-reveal { padding: 8px 20px; background: var(--orange); color: #1a1d27; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.85em; transition: all 0.2s; }
+.topbar .btn-reveal:hover { background: #f0b83a; transform: scale(1.03); }
+.topbar .btn-reveal.revealed { background: var(--green); color: #fff; }
+.topbar .btn-reveal.revealed:hover { background: #00a383; }
+
+/* CONTENT AREA */
+.content-area { flex: 1; display: flex; overflow: hidden; }
+
+/* PARTICIPANT VIEW */
+.participant-view { flex: 1; display: flex; flex-direction: column; padding: 20px; overflow-y: auto; }
+.participant-view .page-title { font-size: 1.4em; margin-bottom: 8px; }
+.participant-view .page-content { color: var(--text-dim); line-height: 1.7; margin-bottom: 20px; white-space: pre-wrap; font-size: 0.95em; }
+.participant-view .image-placeholder { background: var(--surface2); border: 2px dashed var(--border); border-radius: var(--radius); padding: 40px; text-align: center; color: var(--text-dim); margin-bottom: 20px; font-size: 0.9em; }
+.participant-view .waiting-overlay { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; text-align: center; }
+.participant-view .waiting-overlay .pulse { font-size: 3em; margin-bottom: 16px; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.participant-view .waiting-overlay .text { font-size: 1.1em; color: var(--text-dim); }
+
+/* MODERATOR VIEW */
+.moderator-view { flex: 1; display: flex; overflow: hidden; }
+.moderator-main { flex: 1; padding: 16px; overflow-y: auto; }
+.moderator-side { width: 360px; border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; overflow: hidden; }
+.moderator-side .side-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.moderator-side .side-tab { flex: 1; padding: 8px; text-align: center; cursor: pointer; font-size: 0.8em; color: var(--text-dim); border-bottom: 2px solid transparent; }
+.moderator-side .side-tab.active { color: var(--accent2); border-bottom-color: var(--accent2); }
+.moderator-side .side-content { flex: 1; overflow-y: auto; padding: 12px; padding-bottom: 4px; }
+.host-notes-panel { border-top: 1px solid var(--border); background: var(--surface); padding: 8px 10px; flex-shrink: 0; }
+.host-notes-panel .host-notes-label { font-size: 0.72em; font-weight: bold; color: var(--accent2); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; }
+.host-notes-panel .host-notes-label .notes-status { font-size: 0.85em; color: var(--text-dim); font-weight: normal; }
+.host-notes-panel textarea { width: 100%; height: 100px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 0.78em; padding: 8px; resize: vertical; line-height: 1.5; font-family: inherit; }
+.host-notes-panel textarea:focus { outline: none; border-color: var(--accent2); }
+
+/* MODERATOR: Topic info */
+.mod-topic-info { background: var(--surface2); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.mod-topic-info .topic-title { font-size: 1.1em; margin-bottom: 4px; }
+.mod-topic-info .topic-meta { font-size: 0.75em; color: var(--text-dim); }
+.mod-topic-info .moderator-hint { margin-top: 8px; padding: 8px; background: rgba(253,203,110,0.1); border-left: 3px solid var(--orange); border-radius: 4px; font-size: 0.8em; color: var(--orange); }
+.mod-topic-info .moderator-script { margin-top: 8px; padding: 8px; background: rgba(52,152,219,0.1); border-left: 3px solid var(--blue); border-radius: 4px; font-size: 0.8em; color: var(--text); white-space: pre-wrap; }
+
+/* MODERATOR: 4-section layout blocks */
+.mod-section { margin-bottom: 12px; border-radius: 8px; overflow: hidden; }
+.mod-section .mod-section-label { padding: 7px 12px; font-size: 0.78em; font-weight: bold; letter-spacing: 0.5px; }
+.mod-section .mod-section-content { padding: 10px 14px; font-size: 0.88em; line-height: 1.7; white-space: pre-wrap; }
+.mod-section .mod-section-content ul { margin: 4px 0 0 16px; }
+.mod-section .mod-section-content li { margin-bottom: 4px; }
+/* 主问题 */
+.mod-section-main { background: rgba(108,92,231,0.08); border: 1px solid rgba(108,92,231,0.25); }
+.mod-section-main .mod-section-label { background: rgba(108,92,231,0.2); color: #b4a7f0; }
+.mod-section-main .mod-section-content { color: var(--text); }
+/* 白板活动提示 */
+.mod-section-activity { background: rgba(253,203,110,0.08); border: 1px solid rgba(253,203,110,0.25); }
+.mod-section-activity .mod-section-label { background: rgba(253,203,110,0.2); color: #fde496; }
+.mod-section-activity .mod-section-content { color: var(--orange); }
+/* 追问 */
+.mod-section-followup { background: rgba(0,206,201,0.08); border: 1px solid rgba(0,206,201,0.25); }
+.mod-section-followup .mod-section-label { background: rgba(0,206,201,0.2); color: #5ce6e2; }
+.mod-section-followup .mod-section-content { color: var(--text); }
+/* 参考 */
+.mod-section-ref { background: rgba(52,152,219,0.08); border: 1px solid rgba(52,152,219,0.25); }
+.mod-section-ref .mod-section-label { background: rgba(52,152,219,0.2); color: #7ab8e8; }
+.mod-section-ref .mod-section-content { color: var(--text-dim); }
+/* 视频链接 */
+.video-link-item { margin-bottom: 6px; }
+.video-link-item a { color: var(--accent); word-break: break-all; text-decoration: none; }
+.video-link-item a:hover { text-decoration: underline; }
+
+/* Vehicle Lineup 浅色底色 */
+.stimulus-img-wrap.vehicle-lineup { background: #e8ecf0; border: 1px solid #d0d5db; }
+.vehicle-lineup-note { text-align: center; font-size: 0.7em; color: var(--text-dim); margin-top: 2px; }
+
+/* MODERATOR: Aggregation panel */
+.agg-panel { background: var(--surface2); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.agg-panel .agg-title { font-size: 0.85em; color: var(--accent2); margin-bottom: 8px; font-weight: bold; }
+.agg-panel .agg-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 0.8em; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.agg-panel .agg-bar { height: 20px; background: var(--surface); border-radius: 4px; overflow: hidden; margin: 2px 0; position: relative; }
+.agg-panel .agg-bar-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.3s; display: flex; align-items: center; padding-left: 6px; font-size: 0.7em; color: #fff; white-space: nowrap; }
+.agg-panel .agg-bar-label { font-size: 0.75em; color: var(--text-dim); margin-bottom: 2px; }
+.agg-panel .agg-rating-dist { display: flex; gap: 4px; margin: 8px 0; }
+.agg-panel .agg-rating-bar { flex: 1; text-align: center; }
+.agg-panel .agg-rating-bar .bar { height: 40px; background: var(--surface); border-radius: 4px 4px 0 0; display: flex; align-items: end; justify-content: center; overflow: hidden; }
+.agg-panel .agg-rating-bar .bar-fill { width: 100%; background: var(--accent2); border-radius: 4px 4px 0 0; transition: height 0.3s; }
+.agg-panel .agg-rating-bar .label { font-size: 0.7em; color: var(--text-dim); margin-top: 2px; }
+.agg-panel .agg-rating-bar .count { font-size: 0.75em; font-weight: bold; }
+.agg-panel .agg-avg { font-size: 1.5em; font-weight: bold; color: var(--orange); text-align: center; margin: 4px 0; }
+
+/* MODERATOR: Player responses list */
+.player-resp-list { background: var(--surface2); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+.player-resp-list .resp-title { font-size: 0.85em; color: var(--accent2); margin-bottom: 8px; font-weight: bold; }
+.player-resp-list .resp-item { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.8em; }
+.player-resp-list .resp-item .name { color: var(--accent2); font-weight: bold; }
+.player-resp-list .resp-item .data { color: var(--text-dim); margin-top: 2px; }
+.player-resp-list .resp-empty { color: var(--text-dim); font-size: 0.8em; text-align: center; padding: 16px; }
+
+/* AUDIENCE VIEW */
+.audience-view { flex: 1; display: flex; flex-direction: column; padding: 30px; overflow-y: auto; align-items: center; justify-content: center; }
+.audience-view .page-title { font-size: 2em; text-align: center; margin-bottom: 12px; }
+.audience-view .page-content { color: var(--text-dim); line-height: 1.8; text-align: center; max-width: 700px; white-space: pre-wrap; font-size: 1.1em; }
+.audience-view .image-placeholder { background: var(--surface2); border: 2px dashed var(--border); border-radius: var(--radius); padding: 60px; text-align: center; color: var(--text-dim); margin: 20px 0; font-size: 1em; max-width: 700px; }
+
+/* Two-column layout (P1-3) */
+.two-col-layout { display: flex; gap: 32px; max-width: 800px; width: 100%; }
+.two-col-card { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 28px 24px; }
+.two-col-title { font-size: 1.4em; font-weight: bold; color: var(--accent2); margin-bottom: 16px; padding-bottom: 10px; border-bottom: 2px solid var(--accent); }
+.two-col-item { font-size: 1.05em; color: var(--text); line-height: 1.6; margin-bottom: 10px; padding-left: 12px; border-left: 3px solid var(--border); }
+
+/* ===== ACTIVITY COMPONENTS ===== */
+.activity-container { background: var(--surface); border-radius: var(--radius); padding: 20px; margin-top: 12px; box-shadow: var(--shadow); }
+.activity-container .activity-name { font-size: 1.1em; margin-bottom: 4px; color: var(--accent2); }
+.activity-container .activity-instructions { font-size: 0.85em; color: var(--text-dim); margin-bottom: 16px; }
+
+/* coordinate-placement */
+.coord-wrapper { width: 100%; margin-top: 12px; }
+.coord-pool { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--surface2); border-radius: 8px 8px 0 0; border: 1px solid var(--border); border-bottom: none; min-height: 50px; align-items: center; }
+.coord-pool .draggable-item { padding: 6px 12px; background: var(--accent); color: #fff; border-radius: 6px; cursor: grab; font-size: 0.8em; user-select: none; touch-action: none; white-space: nowrap; transition: transform 0.1s; }
+.coord-pool .draggable-item:hover { transform: scale(1.05); }
+.coord-pool .draggable-item.dragging { cursor: grabbing; opacity: 0.3; }
+.coord-canvas { position: relative; width: 100%; height: 320px; background: var(--surface2); border-radius: 0 0 8px 8px; border: 1px solid var(--border); overflow: hidden; }
+.coord-canvas .axis-label { position: absolute; font-size: 0.75em; color: var(--text-dim); }
+.coord-canvas .axis-label.top-center { top: 8px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.coord-canvas .axis-label.right-center { right: 8px; top: 50%; transform: translateY(-50%); text-align: center; writing-mode: vertical-rl; white-space: nowrap; }
+.coord-canvas .axis-label.bottom-center { bottom: 8px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.coord-canvas .axis-label.left-center { left: 8px; top: 50%; transform: translateY(-50%); text-align: center; writing-mode: vertical-rl; white-space: nowrap; }
+.coord-canvas .grid-line { position: absolute; background: rgba(255,255,255,0.05); }
+.coord-canvas .grid-line.h { left: 0; right: 0; height: 1px; }
+.coord-canvas .grid-line.v { top: 0; bottom: 0; width: 1px; }
+.coord-canvas .draggable-item { position: absolute; padding: 6px 12px; background: var(--green); color: #fff; border-radius: 6px; cursor: grab; font-size: 0.8em; user-select: none; touch-action: none; white-space: nowrap; z-index: 10; transition: transform 0.1s; transform: translate(-50%, -50%); }
+.coord-canvas .draggable-item:hover { transform: translate(-50%, -50%) scale(1.05); z-index: 20; }
+.coord-canvas .draggable-item.dragging { cursor: grabbing; z-index: 30; opacity: 0.8; }
+.coord-canvas .player-marker { position: absolute; width: 12px; height: 12px; border-radius: 50%; border: 2px solid; transform: translate(-50%, -50%); z-index: 5; }
+
+/* multi-select */
+.multi-select-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 12px; }
+.multi-select-item { padding: 12px; background: var(--surface2); border: 2px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 0.9em; transition: all 0.2s; display: flex; align-items: center; gap: 8px; }
+.multi-select-item:hover { border-color: var(--accent); }
+.multi-select-item.selected { border-color: var(--green); background: rgba(0,184,148,0.15); }
+.multi-select-item .check { width: 20px; height: 20px; border-radius: 4px; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.multi-select-item.selected .check { background: var(--green); border-color: var(--green); }
+.multi-select-item .check::after { content: '✓'; color: #fff; font-size: 0.75em; display: none; }
+.multi-select-item.selected .check::after { display: block; }
+.multi-select-counter { text-align: center; margin-top: 12px; font-size: 0.85em; color: var(--text-dim); }
+
+/* categorize-2zone (drag-based) */
+.cat-2zone-wrapper { margin-top: 12px; }
+.cat-2zone-pool { background: var(--surface2); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+.cat2zone-item { display: inline-block; padding: 8px 16px; background: var(--accent); color: #fff; border-radius: 6px; cursor: grab; font-size: 0.85em; user-select: none; touch-action: none; white-space: nowrap; transition: transform 0.1s; }
+.cat2zone-item:hover { transform: scale(1.05); }
+.cat2zone-item.dragging { cursor: grabbing; opacity: 0.3; }
+.cat2zone-item.placed { background: var(--green); }
+.cat-2zone-zones { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cat-2zone-drop { background: var(--surface2); border: 2px dashed var(--border); border-radius: 8px; padding: 20px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; transition: border-color 0.2s; }
+.cat-2zone-drop.drag-over { border-color: var(--accent); background: rgba(0,122,255,0.08); }
+.cat-2zone-drop-label { font-size: 0.9em; color: var(--accent2); font-weight: bold; text-align: center; }
+.cat-2zone-drop-hint { font-size: 0.8em; color: var(--text-dim); }
+
+/* three-box */
+.three-box-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 12px; }
+.three-box { background: var(--surface2); border-radius: 8px; padding: 12px; }
+.three-box .box-label { font-size: 0.8em; color: var(--accent2); margin-bottom: 8px; font-weight: bold; }
+.three-box textarea { width: 100%; height: 100px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 8px; font-size: 0.85em; resize: vertical; font-family: inherit; }
+.three-box textarea:focus { outline: none; border-color: var(--accent); }
+
+/* rating */
+.rating-row { display: flex; gap: 8px; margin-top: 12px; justify-content: center; }
+.rating-btn { flex: 1; max-width: 80px; padding: 12px; background: var(--surface2); border: 2px solid var(--border); border-radius: 8px; cursor: pointer; text-align: center; font-size: 0.9em; transition: all 0.2s; }
+.rating-btn:hover { border-color: var(--accent); }
+.rating-btn.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rating-btn .num { font-size: 1.3em; font-weight: bold; display: block; }
+.rating-btn .label { font-size: 0.7em; color: var(--text-dim); margin-top: 2px; }
+.rating-btn.selected .label { color: rgba(255,255,255,0.8); }
+.rating-labels { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.75em; color: var(--text-dim); }
+
+/* vote */
+.vote-options { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.vote-option { padding: 12px; background: var(--surface2); border: 2px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 0.9em; transition: all 0.2s; }
+.vote-option:hover { border-color: var(--accent); }
+.vote-option.selected { border-color: var(--green); background: rgba(0,184,148,0.15); }
+
+/* complex-eval */
+.complex-eval-part { margin-top: 16px; }
+.complex-eval-part .part-label { font-size: 0.85em; color: var(--accent2); margin-bottom: 6px; }
+.complex-eval-part textarea { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 8px; font-size: 0.85em; font-family: inherit; }
+
+/* text-list */
+.text-list-fields { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.text-list-field { display: flex; align-items: center; gap: 8px; }
+.text-list-field label { min-width: 80px; font-size: 0.85em; color: var(--text-dim); }
+.text-list-field input { flex: 1; padding: 8px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 0.9em; }
+
+/* text-input */
+.text-input-area { margin-top: 12px; }
+.text-input-area textarea { width: 100%; min-height: 80px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 10px; font-size: 0.9em; font-family: inherit; resize: vertical; }
+
+/* submit button */
+.btn-submit { margin-top: 16px; padding: 10px 24px; background: var(--green); color: #fff; border: none; border-radius: 8px; font-size: 0.95em; cursor: pointer; transition: background 0.2s; }
+.btn-submit:hover { background: #00a383; }
+.btn-submit:disabled { opacity: 0.4; cursor: not-allowed; }
+.submit-status { margin-top: 8px; font-size: 0.8em; color: var(--green); }
+
+/* ===== PLAYLIST GRID ===== */
+.playlist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.playlist-card { background: var(--surface2); border-radius: 8px; overflow: hidden; cursor: pointer; transition: transform 0.2s; border: 2px solid transparent; }
+.playlist-card:hover { transform: translateY(-4px); border-color: var(--accent); }
+.playlist-card img { width: 100%; height: 180px; object-fit: contain; background: #000; }
+.playlist-card .card-label { padding: 8px; font-size: 0.8em; text-align: center; }
+.playlist-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.playlist-overlay img { max-width: 90%; max-height: 90vh; object-fit: contain; border-radius: 8px; }
+.playlist-overlay .close-btn { position: absolute; top: 16px; right: 16px; padding: 8px 16px; background: var(--red); color: #fff; border: none; border-radius: 8px; cursor: pointer; font-size: 0.9em; }
+
+/* Page navigation dropdown */
+.page-dropdown { position: relative; }
+.page-dropdown-list { position: absolute; top: 100%; right: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; max-height: 400px; overflow-y: auto; min-width: 250px; z-index: 100; box-shadow: var(--shadow); display: none; }
+.page-dropdown-list.show { display: block; }
+.page-dropdown-item { padding: 8px 12px; cursor: pointer; font-size: 0.8em; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.page-dropdown-item:hover { background: var(--surface2); }
+.page-dropdown-item.current { background: rgba(108,92,231,0.2); color: var(--accent2); }
+.page-dropdown-item .code { font-weight: bold; color: var(--accent); margin-right: 8px; }
+
+/* Misc */
+.participant-list { font-size: 0.8em; color: var(--text-dim); }
+.participant-list .p-item { padding: 4px 0; display: flex; align-items: center; gap: 6px; }
+.participant-list .p-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.participant-list .p-dot.offline { background: var(--text-dim); }
+
+/* Stimulus images */
+.stimulus-images {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  margin: 12px 0; justify-content: center;
+}
+.stimulus-img-wrap {
+  cursor: pointer; border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--border); background: var(--surface2);
+  transition: transform 0.2s, box-shadow 0.2s;
+  max-width: 100%;
+}
+.stimulus-img-wrap:hover { transform: scale(1.02); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+.stimulus-img-wrap:not(.multi):not(.logo) { width: 100%; max-height: 400px; }
+.stimulus-img-wrap:not(.multi):not(.logo) img { max-height: 400px; }
+.stimulus-img-wrap.multi { width: calc(50% - 6px); max-height: 300px; }
+.stimulus-img-wrap.multi img { max-height: 300px; }
+.stimulus-img-wrap.multi.large { width: calc(50% - 6px); max-height: 500px; }
+.stimulus-img-wrap.multi.large img { max-height: 500px; }
+.stimulus-img-wrap.logo { width: calc(33.333% - 8px); max-height: 150px; padding: 8px; text-align: center; }
+.stimulus-img-wrap.logo img { max-height: 100px; object-fit: contain; }
+.logo-name {
+  display: block; margin-top: 6px; font-size: 0.78em; color: var(--text-dim); line-height: 1.3;
+  text-align: center; word-break: keep-all;
+}
+.stimulus-img-wrap img {
+  width: 100%; height: auto; object-fit: contain; display: block;
+}
+.img-error {
+  padding: 40px; text-align: center; color: var(--text-dim); font-size: 0.85em;
+}
+
+/* Display text — simple text display without border */
+.display-text {
+  font-size: 2em;
+  font-weight: bold;
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text);
+}
+.display-text.small {
+  font-size: 1.4em;
+  padding: 20px;
+}
+.audience-view .display-text {
+  font-size: 3em;
+  padding: 60px 20px;
+}
+.audience-view .display-text.small {
+  font-size: 2em;
+  padding: 30px;
+}
+
+/* Cover page — full-screen background image with centered bold text overlay */
+.cover-page {
+  position: relative;
+  width: 100%;
+  min-height: calc(100vh - 200px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+  margin: 0 auto;
+}
+.cover-page .cover-bg {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+.cover-page .cover-text {
+  position: relative;
+  z-index: 1;
+  font-size: 2.2em;
+  font-weight: bold;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0,0,0,0.8), 0 0 4px rgba(0,0,0,0.6);
+  padding: 24px 32px;
+  background: rgba(0,0,0,0.25);
+  border-radius: 8px;
+  letter-spacing: 0.05em;
+}
+.audience-view .cover-page {
+  min-height: calc(100vh - 120px);
+}
+.audience-view .cover-page .cover-text {
+  font-size: 3.2em;
+  padding: 32px 48px;
+}
+.moderator-view .cover-page {
+  min-height: 300px;
+}
+.moderator-view .cover-page .cover-text {
+  font-size: 1.6em;
+  padding: 16px 24px;
+}
+
+/* Topic list in side panel */
+.topic-list { max-height: 100%; overflow-y: auto; }
+.topic-item { padding: 8px 10px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.8em; transition: background 0.15s; }
+.topic-item:hover { background: var(--surface2); }
+.topic-item.current { background: rgba(108,92,231,0.2); border-left: 3px solid var(--accent2); }
+.topic-item .topic-code { font-size: 0.75em; color: var(--accent); font-weight: bold; margin-bottom: 2px; }
+.topic-item .topic-title { color: var(--text); line-height: 1.4; }
+.topic-item .topic-duration { font-size: 0.7em; color: var(--text-dim); margin-top: 2px; }
+
+/* Image modal (for stimulus images) */
+.image-modal-overlay {
+  display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.85); z-index: 9999; justify-content: center;
+  align-items: center; cursor: pointer;
+}
+.image-modal-overlay.active { display: flex; }
+.image-modal-overlay img {
+  max-width: 90%; max-height: 90%; object-fit: contain; border-radius: 8px;
+}
+.image-modal-overlay .modal-close {
+  position: absolute; top: 20px; right: 20px;
+  background: var(--orange); color: white; border: none;
+  border-radius: 50%; width: 40px; height: 40px;
+  font-size: 20px; cursor: pointer; font-weight: bold;
+}
+</style>
+</head>
+<body>
+
+<!-- ===== LOGIN SCREEN ===== -->
+<div id="login-screen">
+<div class="login-card">
+  <h1>🎮 Collaborative Whiteboard</h1>
+  <div class="subtitle">协作白板系统 v3 (260731-1600)</div>
+  <div class="role-tabs">
+    <div class="role-tab active" data-role="participant" onclick="selectRole('participant')">参与者</div>
+    <div class="role-tab" data-role="moderator" onclick="selectRole('moderator')">主持人</div>
+    <div class="role-tab" data-role="audience" onclick="selectRole('audience')">投屏</div>
+  </div>
+  <div class="field" id="field-group">
+    <label>场次</label>
+    <select id="input-group">
+      <option value="">请选择场次</option>
+      <option value="test">测试场次</option>
+      <option value="sh1">Session Slot 1</option>
+      <option value="cd1">Session Slot 2</option>
+      <option value="sh2">Session Slot 3</option>
+      <option value="cd2">Session Slot 4</option>
+    </select>
+  </div>
+  <div class="field" id="field-grouptype" style="display:none;">
+    <label>玩家组别</label>
+    <select id="input-grouptype">
+      <option value="">请选择组别</option>
+      <option value="tcm">Group A</option>
+      <option value="nontcm">Group B</option>
+    </select>
+  </div>
+  <div class="field" id="field-name">
+    <label>你的称呼</label>
+    <input type="text" id="input-name" placeholder="输入你的名字">
+  </div>
+  <div class="field" id="field-pin" style="display:none;">
+    <label>PIN 码</label>
+    <input type="text" id="input-pin" placeholder="输入PIN码">
+  </div>
+  <button class="btn-join" onclick="joinSession()">进入白板</button>
+  <div class="login-error" id="login-error"></div>
+</div>
+</div>
+
+<!-- ===== MAIN APP ===== -->
+<div id="app">
+  <div class="topbar" id="topbar">
+    <span class="session-info">场次: <b id="info-session"></b></span>
+    <span class="session-info" id="info-slot" style="display:none;"></span>
+    <span class="page-code" id="info-pagecode" style="display:none;"></span>
+    <div class="nav-btns" id="nav-btns" style="display:none;">
+      <button class="nav-btn" onclick="navTopic('prev')" title="上一个话题">◀ 话题</button>
+      <span class="nav-topic-name" id="nav-topic-name"></span>
+      <button class="nav-btn" onclick="navTopic('next')" title="下一个话题">话题 ▶</button>
+      <span class="nav-divider"></span>
+      <button class="nav-btn" onclick="navPage('prev')" title="上一页">◀ 页</button>
+      <span id="page-indicator" style="font-size:0.8em;color:var(--text-dim);padding:0 4px;"></span>
+      <button class="nav-btn" onclick="navPage('next')" title="下一页">页 ▶</button>
+      <div class="page-dropdown">
+        <button class="nav-btn" onclick="togglePageDropdown()">≡</button>
+        <div class="page-dropdown-list" id="page-dropdown-list"></div>
+      </div>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn-reveal" id="btn-reveal" style="display:none;" onclick="toggleReveal()">📢 发布活动</button>
+    <span class="timer-display" id="timer-display">00:00</span>
+    <div class="nav-btns" id="timer-btns" style="display:none;">
+      <button class="nav-btn" onclick="timerCmd('start')">▶</button>
+      <button class="nav-btn" onclick="timerCmd('pause')">⏸</button>
+      <button class="nav-btn" onclick="timerCmd('reset')">⏹</button>
+    </div>
+    <span class="participants-count" id="info-participants"></span>
+  </div>
+  <div class="content-area" id="content-area"></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ===== GLOBAL STATE =====
+let socket = null;
+let myRole = 'participant';
+let currentState = null;
+let myActivityData = {}; // local state for current page activity
+let isModerator = false;
+let isAudience = false;
+let activeSideTab = 'participants'; // track current sidebar tab
+let isCoordDragging = false; // prevent re-render during coordinate drag
+
+// Host notes — per-page (keyed by topicId), synced between moderators via socket
+window._hostNotes = {};   // { topicId: notesString }
+window._bdSessionId = '';  // set by joinSession
+window._currentHostNotes = ''; // notes text for the CURRENT page
+let hostNotesSaveTimer = null;
+function onHostNotesChange(val) {
+  window._currentHostNotes = val;
+  const sid = window._bdSessionId || 'default';
+  // Auto-save to localStorage (debounced) — store the full object
+  if (hostNotesSaveTimer) clearTimeout(hostNotesSaveTimer);
+  hostNotesSaveTimer = setTimeout(() => {
+    localStorage.setItem('hostNotes_' + sid, JSON.stringify(window._hostNotes));
+    const st = document.getElementById('notes-status');
+    if (st) st.textContent = '已自动保存';
+  }, 800);
+  // Show saving status
+  var st2 = document.getElementById('notes-status');
+  if (st2) st2.textContent = '记录中...';
+  // Sync to server — include current topicId
+  var pageId = currentState && currentState.currentTopic ? currentState.currentTopic.pageId : '';
+  if (socket && socket.connected && pageId) {
+    if (val) {
+      window._hostNotes[pageId] = val;
+    } else {
+      delete window._hostNotes[pageId];
+    }
+    socket.emit('host-notes', { topicId: pageId, notes: val });
+  }
+}
+
+// Logo image name mapping (global scope — must be accessible from renderStimulusImages)
+const LOGO_NAMES = {
+  'logos/logo-1.png': 'Game A',
+  'logos/logo-2.png': 'Game B',
+  'logos/logo-3.png': 'Game C'
+};
+
+// Escape HTML to prevent XSS
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ===== LOGIN =====
+function selectRole(role) {
+  myRole = role;
+  document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`.role-tab[data-role="${role}"]`).classList.add('active');
+  document.getElementById('field-name').style.display = role === 'participant' ? 'block' : 'none';
+  document.getElementById('field-pin').style.display = role === 'moderator' || role === 'audience' ? 'block' : 'none';
+  document.getElementById('field-grouptype').style.display = role === 'moderator' ? 'block' : 'none';
+}
+
+function joinSession() {
+  const sessionSlot = document.getElementById('input-group').value;
+  const groupType = document.getElementById('input-grouptype').value;
+  const name = document.getElementById('input-name').value.trim();
+  const pin = document.getElementById('input-pin').value.trim();
+  const errEl = document.getElementById('login-error');
+  errEl.textContent = '';
+
+  if (!sessionSlot) { errEl.textContent = '请选择场次'; return; }
+  if (myRole === 'moderator' && !groupType) { errEl.textContent = '请选择玩家组别'; return; }
+  if (myRole === 'participant' && !name) { errEl.textContent = '请输入你的称呼'; return; }
+  if ((myRole === 'moderator' || myRole === 'audience') && !pin) { errEl.textContent = '请输入PIN码'; return; }
+
+  const sessionId = 'fgd-' + sessionSlot;
+  window._bdSessionId = sessionId;  // expose for host-notes localStorage scoping
+
+  // ===== Auto version check (forces reload when a new build is deployed) =====
+  const CLIENT_VERSION = '260801-2125';
+  let versionCheckTimer = null;
+
+  function checkVersion() {
+    fetch('/api/version?v=' + Date.now())
+      .then(r => r.json())
+      .then(data => {
+        if (data.version && data.version !== CLIENT_VERSION) {
+          console.log(`[vcheck] Server version ${data.version} != client ${CLIENT_VERSION}, force reloading...`);
+          if (versionCheckTimer) clearInterval(versionCheckTimer);
+          location.href = location.href.split('?')[0] + '?v=' + data.version;
+        }
+      })
+      .catch(() => {}); // server may be restarting, ignore
+  }
+
+  // Check every 45 seconds
+  versionCheckTimer = setInterval(checkVersion, 45000);
+  // Also check immediately after initial connect
+  setTimeout(checkVersion, 8000);
+
+  // Global image error handler — avoids fragile inline escaping across browsers
+  window.handleImgError = function(img) {
+    img.style.display = 'none';
+    img.parentElement.innerHTML = '<div class="img-error">图片加载失败</div>';
+  };
+
+  socket = io();
+  isModerator = myRole === 'moderator';
+  isAudience = myRole === 'audience';
+
+  socket.on('connect', () => {
+    socket.emit('join-session', {
+      name: name || '主持人',
+      isModerator: isModerator,
+      isAudience: isAudience,
+      pin: pin,
+      groupType: groupType || null,
+      sessionSlot: sessionSlot || null,
+      sessionId: sessionId
+    });
+  });
+
+  socket.on('join-error', (data) => { errEl.textContent = data.message; });
+
+  socket.on('session-state', (state) => {
+    // Reset local activity data when page changes
+    const oldPageId = currentState?.currentTopic?.pageId;
+    const newPageId = state?.currentTopic?.pageId;
+    if (oldPageId !== newPageId) {
+      myActivityData = {};
+      multiSelectState = [];
+      voteState = [];
+      ratingState = 0;
+      complexState = {};
+      localStateInitialized = false;
+    }
+    currentState = state;
+    // Restore host notes from server (server is authoritative on join)
+    if (isModerator && state.hostNotes !== undefined) {
+      window._hostNotes = (typeof state.hostNotes === 'object') ? state.hostNotes : {};
+      // Set _currentHostNotes for the current page
+      var pageId = state.currentTopic ? state.currentTopic.pageId : '';
+      window._currentHostNotes = (pageId && window._hostNotes[pageId]) ? window._hostNotes[pageId] : '';
+      const sid = window._bdSessionId || state.sessionId || 'default';
+      localStorage.setItem('hostNotes_' + sid, JSON.stringify(window._hostNotes));
+    }
+    // Skip render during coordinate drag to prevent DOM rebuild race condition
+    if (isCoordDragging) return;
+    renderApp();
+  });
+
+  socket.on('session-reset', () => { location.reload(); });
+
+  socket.on('host-notes-sync', ({ topicId, notes }) => {
+    if (!topicId) return;
+    if (notes) {
+      window._hostNotes[topicId] = notes;
+    } else {
+      delete window._hostNotes[topicId];
+    }
+    const sid = window._bdSessionId || currentState?.sessionId || 'default';
+    localStorage.setItem('hostNotes_' + sid, JSON.stringify(window._hostNotes));
+    // If this sync is for the currently displayed page, update textarea
+    var curPageId = currentState && currentState.currentTopic ? currentState.currentTopic.pageId : '';
+    if (topicId === curPageId) {
+      window._currentHostNotes = notes || '';
+      var ta = document.getElementById('host-notes-textarea');
+      if (ta && document.activeElement !== ta) ta.value = notes || '';
+    }
+  });
+
+  socket.on('timer-sync', (data) => {
+    const m = Math.floor(data.seconds / 60).toString().padStart(2, '0');
+    const s = (data.seconds % 60).toString().padStart(2, '0');
+    document.getElementById('timer-display').textContent = `${m}:${s}`;
+  });
+
+  socket.on('comments-sync', (data) => {
+    if (currentState && currentState.currentTopic && currentState.currentTopic.id === data.topicId) {
+      currentState.currentTopic.comments = data.comments;
+      if (isModerator) renderModeratorView();
+    }
+  });
+
+  socket.on('participant-update', (participants) => {
+    const online = participants.filter(p => p.online).length;
+    const el = document.getElementById('info-participants');
+    if (el) el.textContent = `👥 ${online}人在线`;
+  });
+
+  socket.on('activity-ack', (data) => {
+    // Update local state with confirmed response from server
+    if (currentState && currentState.currentTopic && data.myResponse) {
+      currentState.currentTopic.myActivityResponse = data.myResponse;
+    }
+    const statusEl = document.getElementById('submit-status');
+    if (statusEl) { statusEl.textContent = '✓ 已保存'; statusEl.style.color = 'var(--green)'; }
+  });
+}
+
+// ===== RENDER APP =====
+function renderApp() {
+  if (!currentState) return;
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('app').classList.add('active');
+
+  const ss = currentState;
+
+  // Session slot display
+  const slotLabels = { test: 'Test Session', sh1: 'Session Slot 1', cd1: 'Session Slot 2', sh2: 'Session Slot 3', cd2: 'Session Slot 4' };
+  const slotLabel = ss.sessionSlot && slotLabels[ss.sessionSlot] ? slotLabels[ss.sessionSlot] : ss.sessionId;
+  document.getElementById('info-session').textContent = slotLabel;
+
+  // Group type display
+  const slotEl = document.getElementById('info-slot');
+  if (ss.groupType === 'tcm') {
+    slotEl.textContent = '· Group A';
+    slotEl.style.display = 'inline';
+  } else if (ss.groupType === 'nontcm') {
+    slotEl.textContent = '· Group B';
+    slotEl.style.display = 'inline';
+  } else {
+    slotEl.style.display = 'none';
+  }
+
+  const topbar = document.getElementById('topbar');
+  topbar.classList.toggle('moderator', isModerator);
+
+  // Page code
+  const pcEl = document.getElementById('info-pagecode');
+  if (ss.currentTopic && ss.currentTopic.pageCode) {
+    pcEl.textContent = ss.currentTopic.pageCode;
+    pcEl.style.display = 'inline-block';
+  } else { pcEl.style.display = 'none'; }
+
+  // Nav buttons (moderator only)
+  const navBtns = document.getElementById('nav-btns');
+  const timerBtns = document.getElementById('timer-btns');
+  navBtns.style.display = isModerator ? 'flex' : 'none';
+  timerBtns.style.display = isModerator ? 'flex' : 'none';
+
+  // Page indicator
+  const pi = document.getElementById('page-indicator');
+  const tn = document.getElementById('nav-topic-name');
+  if (ss.currentTopic) {
+    const pageCode = ss.currentTopic.pageCode || '';
+    pi.textContent = `${pageCode} · ${ss.currentPageIndex + 1}/${ss.totalPages}`;
+    tn.textContent = ss.currentTopic.title || '';
+  }
+
+  // Reveal button (moderator only)
+  const revealBtn = document.getElementById('btn-reveal');
+  if (isModerator && ss.currentTopic && ss.currentTopic.activity) {
+    revealBtn.style.display = 'inline-block';
+    revealBtn.textContent = ss.activityRevealed ? '✓ 已发布' : '📢 发布活动';
+    revealBtn.classList.toggle('revealed', ss.activityRevealed);
+  } else {
+    revealBtn.style.display = 'none';
+  }
+
+  // Participants count
+  if (ss.participants) {
+    const online = ss.participants.filter(p => p.online).length;
+    document.getElementById('info-participants').textContent = `👥 ${online}人在线`;
+  }
+
+  // Render content
+  const content = document.getElementById('content-area');
+  if (isModerator) {
+    content.innerHTML = renderModeratorView();
+  } else if (isAudience) {
+    content.innerHTML = renderAudienceView();
+  } else {
+    content.innerHTML = renderParticipantView();
+  }
+
+  // Init activity components after render
+  setTimeout(() => initActivityComponents(), 50);
+}
+
+// ===== PARTICIPANT VIEW =====
+function renderParticipantView() {
+  try {
+  if (!currentState.currentTopic) return '<div class="participant-view"><div class="waiting-overlay"><div class="pulse">⏳</div><div class="text">等待主持人开始...</div></div></div>';
+
+  const t = currentState.currentTopic;
+  const isCoverPage = !!t.coverText;
+  let html = '<div class="participant-view">';
+
+  // Page title and content (skip for cover pages, or when twoColumnLayout is present)
+  if (!isCoverPage && !t.twoColumnLayout) {
+    html += `<div class="page-title">${t.pageTitle || t.title || ''}</div>`;
+    if (t.pageContent) html += `<div class="page-content">${t.pageContent}</div>`;
+    if (t.videoLinks && t.videoLinks.length > 0) {
+      t.videoLinks.forEach(function(link) {
+        html += `<div class="page-content"><a href="${link}" target="_blank" rel="noopener" style="color:var(--accent);word-break:break-all;">🎬 ${link}</a></div>`;
+      });
+    }
+  }
+
+  // Two-column layout (e.g. P1-3 注意事项/测试安排)
+  if (t.twoColumnLayout) {
+    const lc = t.twoColumnLayout.left;
+    const rc = t.twoColumnLayout.right;
+    html += '<div class="two-col-layout">';
+    html += '<div class="two-col-card">';
+    html += `<div class="two-col-title">${lc.title}</div>`;
+    lc.items.forEach(it => { html += `<div class="two-col-item">${it}</div>`; });
+    html += '</div>';
+    html += '<div class="two-col-card">';
+    html += `<div class="two-col-title">${rc.title}</div>`;
+    rc.items.forEach(it => { html += `<div class="two-col-item">${it}</div>`; });
+    html += '</div>';
+    html += '</div>';
+  }
+  html += renderStimulusImages(t);
+
+  // Playlist grid
+  if (t.isPlaylistPage) {
+    html += renderPlaylistGrid(t.playlistCountry);
+  }
+
+  // Activity
+  if (t.activity && currentState.activityRevealed) {
+    html += renderActivityForParticipant(t.activity, t.myActivityResponse);
+  } else if (t.activity && !currentState.activityRevealed) {
+    html += `<div class="activity-container" style="text-align:center;padding:40px;">
+      <div style="font-size:2em;margin-bottom:12px;">⏳</div>
+      <div style="color:var(--text-dim);">等待主持人发布活动...</div>
+    </div>`;
+  }
+
+  html += '</div>';
+  return html;
+  } catch(e) { console.error('[renderParticipantView]', e); return '<div class="participant-view"><div class="page-title">渲染异常</div><div class="page-content">请刷新页面或联系技术支持</div></div>'; }
+}
+
+// ===== MODERATOR VIEW =====
+function renderModeratorView() {
+  try {
+  if (!currentState.currentTopic) return '<div class="moderator-view"><div class="moderator-main" style="display:flex;align-items:center;justify-content:center;color:var(--text-dim);">点击"话题 ▶"开始座谈会</div></div>';
+
+  const t = currentState.currentTopic;
+  const isCoverPage = !!t.coverText;
+  let main = '<div class="moderator-main">';
+
+  // Topic info header
+  main += '<div class="mod-topic-info">';
+  main += `<div class="topic-title">${t.pageTitle || t.title || ''}</div>`;
+  main += `<div class="topic-meta">${t.module || ''} | ${t.duration || ''}分钟 | ${t.pageCode || ''}</div>`;
+  main += '</div>';
+
+  // --- SECTION-BASED LAYOUT (supports per-page sectionOrder) ---
+  const sectionRenderers = {
+    script: () => {
+      if (!t.moderatorScript) return '';
+      return `<div style="margin-bottom:12px;padding:10px 14px;background:rgba(52,152,219,0.08);border:1px solid rgba(52,152,219,0.2);border-radius:8px;font-size:0.9em;color:var(--text);line-height:1.7;white-space:pre-wrap;"><span style="color:#7ab8e8;font-weight:bold;font-size:0.78em;">📝 主持人串词</span><br>${t.moderatorScript}</div>`;
+    },
+    main: () => {
+      let result = '';
+      if (t.mainQuestion) result += `<div class="mod-section mod-section-main"><div class="mod-section-label">💬 主问题</div><div class="mod-section-content">${t.mainQuestion}</div></div>`;
+      else if (!isCoverPage && t.pageContent) result += `<div class="mod-section mod-section-main"><div class="mod-section-label">💬 主问题</div><div class="mod-section-content">${t.pageContent}</div></div>`;
+      if (t.videoLinks && t.videoLinks.length > 0) {
+        result += '<div class="mod-section mod-section-ref"><div class="mod-section-label">🎬 视频参考</div><div class="mod-section-content">';
+        t.videoLinks.forEach(function(link) {
+          result += `<div class="video-link-item"><a href="${link}" target="_blank" rel="noopener">${link}</a></div>`;
+        });
+        result += '</div></div>';
+      }
+      return result;
+    },
+    images: () => renderStimulusImages(t),
+    activityHint: () => {
+      if (t.activityHint) return `<div class="mod-section mod-section-activity"><div class="mod-section-label">💬 主持人提示白板活动</div><div class="mod-section-content">${t.activityHint}</div></div>`;
+      if (t.moderatorHint) return `<div class="mod-section mod-section-activity"><div class="mod-section-label">💬 主持人提示白板活动</div><div class="mod-section-content">${t.moderatorHint}</div></div>`;
+      return '';
+    },
+    playlist: () => t.isPlaylistPage ? renderPlaylistGrid(t.playlistCountry) : '',
+    activity: () => {
+      if (!t.activity) return '';
+      let h = '<div class="activity-container">';
+      h += `<div class="activity-name">${t.activity.name}</div>`;
+      h += `<div class="activity-instructions">${t.activity.instructions || ''}</div>`;
+
+      // Activity layout preview (read-only, shows exactly what participants will see)
+      const activityType = t.activity.type;
+      if (activityType === 'categorize-2zone') {
+        h += '<div style="margin-top:12px;padding:12px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">';
+        h += '<div style="font-size:0.75em;color:var(--accent2);margin-bottom:8px;font-weight:bold;">📋 活动布局预览（玩家视角）</div>';
+        h += '<div class="cat-2zone-pool" style="margin-bottom:12px;">';
+        h += '<div style="font-size:0.75em;color:var(--text-dim);margin-bottom:6px;">活动标签（拖动到下方框中）</div>';
+        h += '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
+        (t.activity.items || []).forEach(item => {
+          h += `<div class="cat2zone-item" style="cursor:default;opacity:0.85;">${escapeHtml(item)}</div>`;
+        });
+        h += '</div></div>';
+        h += '<div class="cat-2zone-zones" style="grid-template-columns:1fr 1fr;">';
+        (t.activity.categories || []).forEach(cat => {
+          h += `<div class="cat-2zone-drop" style="cursor:default;min-height:80px;">`;
+          h += `<div class="cat-2zone-drop-label">${cat.label}</div>`;
+          h += `<div class="cat-2zone-drop-hint">拖入活动标签</div>`;
+          h += '</div>';
+        });
+        h += '</div>';
+        h += '</div>';
+      } else if (activityType === 'coordinate-placement') {
+        h += '<div style="margin-top:12px;padding:12px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">';
+        h += '<div style="font-size:0.75em;color:var(--accent2);margin-bottom:8px;font-weight:bold;">📋 活动布局预览（玩家视角·坐标系拖拽）</div>';
+        h += '<div style="position:relative;width:100%;height:160px;background:var(--surface);border-radius:6px;border:1px solid var(--border);">';
+        h += `<div style="position:absolute;top:4px;left:50%;transform:translateX(-50%);font-size:0.65em;color:var(--text-dim);">${t.activity.yAxis?.top || '竞技'} ↑</div>`;
+        h += `<div style="position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:0.65em;color:var(--text-dim);">↓ ${t.activity.yAxis?.bottom || '娱乐'}</div>`;
+        h += `<div style="position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:0.65em;color:var(--text-dim);writing-mode:vertical-rl;">← ${t.activity.xAxis?.left || '拟真'}</div>`;
+        h += `<div style="position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:0.65em;color:var(--text-dim);writing-mode:vertical-rl;">${t.activity.xAxis?.right || '街机'} →</div>`;
+        h += '</div></div>';
+      } else if (activityType === 'multi-select') {
+        h += '<div style="margin-top:12px;padding:12px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">';
+        h += '<div style="font-size:0.75em;color:var(--accent2);margin-bottom:8px;font-weight:bold;">📋 活动布局预览（玩家视角·多选）</div>';
+        h += '<div class="multi-select-grid">';
+        (t.activity.items || []).forEach(item => {
+          h += `<div class="multi-select-item" style="cursor:default;">${escapeHtml(item)}</div>`;
+        });
+        h += '</div></div>';
+      }
+
+      h += '</div>';
+      if (!currentState.activityRevealed) h += '<div style="padding:12px;background:rgba(253,203,110,0.1);border-radius:8px;text-align:center;color:var(--orange);font-size:0.85em;margin:12px 0;">⚠️ 活动尚未发布，点击上方"发布活动"按钮让玩家看到</div>';
+      if (t.activityAggregation && t.activityAggregation.count > 0) h += renderAggregation(t.activityAggregation, t.activity);
+      if (t.activityResponses && Object.keys(t.activityResponses).length > 0) h += renderPlayerResponses(t.activityResponses, t.activity);
+      return h;
+    },
+    followUp: () => {
+      const fups = t.followUpQuestions || (!isCoverPage && t.followUps ? t.followUps : null);
+      if (!fups || fups.length === 0) return '';
+      let h = '<div class="mod-section mod-section-followup"><div class="mod-section-label">💬 主持人追问</div><div class="mod-section-content"><ul>';
+      fups.forEach(f => h += `<li>${f}</li>`);
+      return h + '</ul></div></div>';
+    },
+    ref: () => {
+      if (!t.moderatorRef) return '';
+      return `<div class="mod-section mod-section-ref"><div class="mod-section-label">💬 主持人参考</div><div class="mod-section-content">${t.moderatorRef}</div></div>`;
+    },
+    postFollowUp: () => {
+      const fups = t.postActivityFollowUps;
+      if (!fups || fups.length === 0) return '';
+      let h = '<div class="mod-section mod-section-followup"><div class="mod-section-label">💬 主持人追问</div><div class="mod-section-content"><ul>';
+      fups.forEach(f => h += `<li>${f}</li>`);
+      return h + '</ul></div></div>';
+    }
+  };
+  const defaultOrder = ['script', 'main', 'images', 'activityHint', 'playlist', 'activity', 'followUp', 'ref', 'postFollowUp'];
+  const order = t.sectionOrder || defaultOrder;
+  order.forEach(key => { if (sectionRenderers[key]) main += sectionRenderers[key](); });
+  // Render any sections not listed in sectionOrder at the end
+  defaultOrder.forEach(key => { if (!order.includes(key) && sectionRenderers[key]) main += sectionRenderers[key](); });
+
+  // Export button only on P30 (closing page)
+  if (t.pageCode === 'P30') {
+    main += '<div style="margin-top:24px;padding:24px;background:linear-gradient(135deg,rgba(46,204,113,0.08),rgba(52,152,219,0.08));border:1px solid var(--green);border-radius:12px;text-align:center;">';
+    main += '<div style="font-size:1.15em;color:var(--green);margin-bottom:8px;font-weight:bold;">📋 座谈会数据导出</div>';
+    main += '<div style="font-size:0.85em;color:var(--text-dim);margin-bottom:18px;line-height:1.6;">点击下方按钮导出本场座谈会的完整数据报告<br>包含所有话题的活动响应、投票统计、打分分布、参与者留言等</div>';
+    main += '<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">';
+    main += '<button onclick="exportReport(event,\'md\')" style="padding:12px 28px;background:var(--green);color:#fff;border:none;border-radius:8px;font-size:1em;cursor:pointer;font-weight:bold;transition:all 0.2s;">📥 导出 Markdown</button>';
+    main += '<button onclick="exportReport(event,\'csv\')" style="padding:12px 28px;background:#217346;color:#fff;border:none;border-radius:8px;font-size:1em;cursor:pointer;font-weight:bold;transition:all 0.2s;">📊 导出 Excel(CSV)</button>';
+    main += '</div>';
+    main += '</div>';
+  }
+
+  main += '</div>';
+
+  // Side panel
+  let side = '<div class="moderator-side">';
+  const tabParticipantsActive = activeSideTab === 'participants' ? ' active' : '';
+  const tabTopicsActive = activeSideTab === 'topics' ? ' active' : '';
+  side += `<div class="side-tabs"><div class="side-tab${tabParticipantsActive}" onclick="switchSideTab('participants', this)">参与者</div><div class="side-tab${tabTopicsActive}" onclick="switchSideTab('topics', this)">话题目录</div></div>`;
+  side += '<div class="side-content" id="side-content">';
+  if (activeSideTab === 'topics') {
+    const agenda = currentState.agenda || [];
+    const currentIdx = currentState.currentTopicIndex;
+    side += '<div class="topic-list">';
+    agenda.forEach((topic, idx) => {
+      const isCurrent = idx === currentIdx;
+      side += `<div class="topic-item ${isCurrent ? 'current' : ''}" onclick="gotoTopic(${idx})">`;
+      side += `<div class="topic-code">${topic.module || ''}</div>`;
+      side += `<div class="topic-title">${escapeHtml(topic.title)}</div>`;
+      side += `<div class="topic-duration">${topic.duration || ''}</div>`;
+      side += '</div>';
+    });
+    side += '</div>';
+  } else {
+    side += renderParticipantsList();
+  }
+  side += '</div>';
+  side += '<div class="host-notes-panel">';
+  side += '<div class="host-notes-label">📝 主持人记录<span class="notes-status" id="notes-status">已自动保存</span></div>';
+  // Load notes for the CURRENT page
+  var curPageId = currentState.currentTopic ? currentState.currentTopic.pageId : '';
+  var curPageTitle = currentState.currentTopic ? currentState.currentTopic.title : '';
+  window._currentHostNotes = (curPageId && window._hostNotes && window._hostNotes[curPageId]) ? window._hostNotes[curPageId] : '';
+  side += `<textarea id="host-notes-textarea" placeholder="记录「${escapeHtml(curPageTitle || '当前页面')}」的要点...&#10;（自动保存，切换页面后各自独立）" oninput="onHostNotesChange(this.value)">${escapeHtml(window._currentHostNotes || '')}</textarea>`;
+  side += '</div>';
+  side += '</div>';
+
+  return `<div class="moderator-view">${main}${side}</div>`;
+  } catch(e) { console.error('[renderModeratorView]', e); return '<div class="moderator-view"><div class="moderator-main"><div class="topic-title">渲染异常</div></div></div>'; }
+}
+
+// ===== AUDIENCE VIEW =====
+function renderAudienceView() {
+  try {
+  if (!currentState.currentTopic) return '<div class="audience-view"><div style="font-size:2em;color:var(--text-dim);">等待开始...</div></div>';
+
+  const t = currentState.currentTopic;
+  const isCoverPage = !!t.coverText;
+  let html = '<div class="audience-view">';
+  if (!isCoverPage && !t.twoColumnLayout) html += `<div class="page-title">${t.pageTitle || t.title || ''}</div>`;
+
+  // Two-column layout (e.g. P1-3 注意事项/测试安排)
+  if (t.twoColumnLayout) {
+    const lc = t.twoColumnLayout.left;
+    const rc = t.twoColumnLayout.right;
+    html += '<div class="two-col-layout">';
+    html += '<div class="two-col-card">';
+    html += `<div class="two-col-title">${lc.title}</div>`;
+    lc.items.forEach(it => { html += `<div class="two-col-item">${it}</div>`; });
+    html += '</div>';
+    html += '<div class="two-col-card">';
+    html += `<div class="two-col-title">${rc.title}</div>`;
+    rc.items.forEach(it => { html += `<div class="two-col-item">${it}</div>`; });
+    html += '</div>';
+    html += '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // For display-text pages (e.g. "谢谢大家！"), skip pageContent (moderator script)
+  const isDisplayText = t.imagePlaceholder && /^\[展示：[""].+[""]\]$/.test(t.imagePlaceholder);
+  if (!isCoverPage && !isDisplayText && t.pageContent) {
+    // For audience, show only a brief excerpt of pageContent if it's very long
+    const maxLen = 80;
+    let content = t.pageContent;
+    if (content.length > maxLen) {
+      content = content.substring(0, maxLen) + '...';
+    }
+    html += `<div class="page-content">${content}</div>`;
+  }
+
+  // Video links
+  if (t.videoLinks && t.videoLinks.length > 0) {
+    t.videoLinks.forEach(function(link) {
+      html += `<div class="page-content"><a href="${link}" target="_blank" rel="noopener" style="color:var(--accent);word-break:break-all;">🎬 ${link}</a></div>`;
+    });
+  }
+
+  html += renderStimulusImages(t);
+  if (t.isPlaylistPage) html += renderPlaylistGrid(t.playlistCountry);
+
+  // Show activity if revealed (but no interaction)
+  if (t.activity && currentState.activityRevealed) {
+    html += '<div class="activity-container" style="max-width:700px;">';
+    html += `<div class="activity-name">${t.activity.name}</div>`;
+    html += `<div class="activity-instructions">${t.activity.instructions || ''}</div>`;
+
+    // Show category boxes for categorize-2zone on audience screen
+    if (t.activity.type === 'categorize-2zone') {
+      html += '<div style="margin-top:14px;">';
+      html += '<div class="cat-2zone-zones" style="grid-template-columns:1fr 1fr;">';
+      (t.activity.categories || []).forEach(cat => {
+        html += `<div class="cat-2zone-drop" style="cursor:default;min-height:80px;">`;
+        html += `<div class="cat-2zone-drop-label">${cat.label}</div>`;
+        html += `<div class="cat-2zone-drop-hint">拖入活动标签</div>`;
+        html += '</div>';
+      });
+      html += '</div></div>';
+    }
+
+    html += '</div>';
+  }
+
+  html += '</div>';
+  return html;
+  } catch(e) { console.error('[renderAudienceView]', e); return '<div class="audience-view"><div style="font-size:1.5em;color:var(--text-dim);">渲染异常</div></div>'; }
+}
+
+// ===== AGGREGATION RENDERING =====
+function renderAggregation(agg, activity) {
+  let html = '<div class="agg-panel">';
+  html += `<div class="agg-title">📊 实时汇总 (${agg.count}人已作答)</div>`;
+
+  switch (agg.type) {
+    case 'multi-select': {
+      if (agg.data.sortedItems) {
+        agg.data.sortedItems.forEach(item => {
+          html += `<div class="agg-bar-label">${item.item}</div>`;
+          html += `<div class="agg-bar"><div class="agg-bar-fill" style="width:${item.percent}%">${item.count} (${item.percent}%)</div></div>`;
+        });
+      }
+      break;
+    }
+    case 'vote': {
+      if (agg.data.sortedOptions) {
+        agg.data.sortedOptions.forEach(opt => {
+          html += `<div class="agg-bar-label">${opt.option}</div>`;
+          html += `<div class="agg-bar"><div class="agg-bar-fill" style="width:${opt.percent}%">${opt.count} (${opt.percent}%)</div></div>`;
+        });
+      }
+      break;
+    }
+    case 'rating-1-5': {
+      html += `<div class="agg-avg">${agg.data.avg} <span style="font-size:0.5em;color:var(--text-dim);">/ 5</span></div>`;
+      html += '<div class="agg-rating-dist">';
+      for (let i = 1; i <= 5; i++) {
+        const count = agg.data.distribution[i] || 0;
+        const maxCount = Math.max(...Object.values(agg.data.distribution), 1);
+        const heightPct = (count / maxCount) * 100;
+        html += `<div class="agg-rating-bar"><div class="bar"><div class="bar-fill" style="height:${heightPct}%"></div></div><div class="count">${count}</div><div class="label">${i}分</div></div>`;
+      }
+      html += '</div>';
+      if (agg.data.ratingLabels) {
+        html += `<div style="display:flex;justify-content:space-between;font-size:0.7em;color:var(--text-dim);margin-top:4px;"><span>${agg.data.ratingLabels[0]}</span><span>${agg.data.ratingLabels[4]}</span></div>`;
+      }
+      break;
+    }
+    case 'three-box': {
+      if (agg.data.ratingAvg) {
+        html += `<div class="agg-avg">${agg.data.ratingAvg} <span style="font-size:0.5em;color:var(--text-dim);">/ ${activity.ratingScale || 5}</span></div>`;
+        if (agg.data.ratingDistribution) {
+          html += '<div class="agg-rating-dist">';
+          const scale = activity.ratingScale || 5;
+          const maxCount = Math.max(...Object.values(agg.data.ratingDistribution), 1);
+          for (let i = 1; i <= scale; i++) {
+            const count = agg.data.ratingDistribution[i] || 0;
+            const heightPct = (count / maxCount) * 100;
+            html += `<div class="agg-rating-bar"><div class="bar"><div class="bar-fill" style="height:${heightPct}%"></div></div><div class="count">${count}</div><div class="label">${i}分</div></div>`;
+          }
+          html += '</div>';
+        }
+      }
+      if (agg.data.boxTexts) {
+        activity.boxes.forEach(box => {
+          const texts = agg.data.boxTexts[box.key] || [];
+          if (texts.length > 0) {
+            html += `<div style="margin-top:8px;font-size:0.8em;color:var(--accent2);font-weight:bold;">${box.label}:</div>`;
+            texts.forEach(t => html += `<div style="font-size:0.78em;padding:2px 0;color:var(--text-dim);">• <b>${escapeHtml(t.name)}:</b> ${escapeHtml(t.text)}</div>`);
+          }
+        });
+      }
+      break;
+    }
+    case 'complex-eval': {
+      if (agg.data.parts) {
+        activity.parts.forEach(part => {
+          const pa = agg.data.parts[part.key];
+          if (!pa) return;
+          if (pa.type === 'rating') {
+            html += `<div class="agg-bar-label">${part.label}: ${pa.avg}/5 (${pa.count}人)</div>`;
+            html += '<div class="agg-rating-dist">';
+            const maxCount = Math.max(...Object.values(pa.distribution), 1);
+            for (let i = 1; i <= 5; i++) {
+              const count = pa.distribution[i] || 0;
+              const heightPct = (count / maxCount) * 100;
+              html += `<div class="agg-rating-bar"><div class="bar"><div class="bar-fill" style="height:${heightPct}%"></div></div><div class="count">${count}</div><div class="label">${i}</div></div>`;
+            }
+            html += '</div>';
+          } else if (pa.type === 'text') {
+            html += `<div style="margin-top:8px;font-size:0.8em;color:var(--accent2);font-weight:bold;">${part.label}:</div>`;
+            pa.entries.forEach(e => html += `<div style="font-size:0.78em;padding:2px 0;color:var(--text-dim);">• <b>${escapeHtml(e.name)}:</b> ${escapeHtml(e.text)}</div>`);
+          }
+        });
+      }
+      break;
+    }
+    case 'coordinate-placement': {
+      if (agg.data.itemPositions) {
+        html += '<div style="font-size:0.8em;color:var(--text-dim);">各玩家定位汇总 (主持人视图):</div>';
+        html += '<div style="position:relative;width:100%;height:200px;background:var(--surface);border-radius:8px;border:1px solid var(--border);margin-top:8px;" id="mod-coord-canvas">';
+        html += '<div class="axis-label top-center" style="position:absolute;top:4px;left:50%;transform:translateX(-50%);font-size:0.7em;color:var(--text-dim);white-space:nowrap;">竞争/挑战</div>';
+        html += '<div class="axis-label right-center" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:0.7em;color:var(--text-dim);white-space:nowrap;">偏真实</div>';
+        html += '<div class="axis-label bottom-center" style="position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:0.7em;color:var(--text-dim);white-space:nowrap;">偏娱乐</div>';
+        html += '<div class="axis-label left-center" style="position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:0.7em;color:var(--text-dim);white-space:nowrap;">放松/巡游</div>';
+        const colors = ['#e74c3c', '#3498db', '#00cec9', '#fdcb6e', '#a29bfe', '#00b894'];
+        let ci = 0;
+        Object.entries(agg.data.itemPositions).forEach(([item, positions]) => {
+          positions.forEach(pos => {
+            const color = colors[ci % colors.length];
+            const left = pos.x * 100;
+            const top = (1 - pos.y) * 100;
+            html += `<div style="position:absolute;left:${left}%;top:${top}%;transform:translate(-50%,-50%);width:8px;height:8px;border-radius:50%;background:${color};border:1px solid #fff;" title="${escapeHtml(pos.name)}: ${escapeHtml(item)}"></div>`;
+          });
+          ci++;
+        });
+        html += '</div>';
+        // Legend
+        ci = 0;
+        html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">';
+        Object.entries(agg.data.itemPositions).forEach(([item, positions]) => {
+          const color = colors[ci % colors.length];
+          html += `<div style="font-size:0.72em;display:flex;align-items:center;gap:4px;"><span style="width:8px;height:8px;border-radius:50%;background:${color};display:inline-block;"></span>${escapeHtml(item)} (${positions.length})</div>`;
+          ci++;
+        });
+        html += '</div>';
+      }
+      break;
+    }
+    case 'categorize-2zone': {
+      if (agg.data.categoryCount) {
+        activity.categories.forEach(cat => {
+          html += `<div style="margin-top:8px;font-size:0.8em;color:var(--accent2);font-weight:bold;">${cat.label}:</div>`;
+          const counts = agg.data.categoryCount[cat.key] || {};
+          Object.entries(counts).sort((a, b) => b[1] - a[1]).forEach(([item, count]) => {
+            if (count > 0) html += `<div style="font-size:0.78em;padding:1px 0;color:var(--text-dim);">• ${escapeHtml(item)}: ${count}人</div>`;
+          });
+          // Show "其他" custom texts
+          if (agg.data.otherTexts && agg.data.otherTexts[cat.key] && agg.data.otherTexts[cat.key].length > 0) {
+            agg.data.otherTexts[cat.key].forEach(t => {
+              html += `<div style="font-size:0.75em;padding:1px 0 1px 18px;color:var(--orange);">└ ${escapeHtml(t.name)}：${escapeHtml(t.text)}</div>`;
+            });
+          }
+        });
+      }
+      break;
+    }
+    case 'text-list':
+    case 'text-input': {
+      if (agg.data.responses) {
+        agg.data.responses.forEach(r => {
+          if (activity.type === 'text-list' && r.fields) {
+            const parts = activity.fields.map(f => `${f.label}: ${escapeHtml(r.fields[f.key] || '')}`).join(' | ');
+            html += `<div style="font-size:0.78em;padding:3px 0;color:var(--text-dim);">• <b>${escapeHtml(r.name)}:</b> ${parts}</div>`;
+          } else if (r.text) {
+            html += `<div style="font-size:0.78em;padding:3px 0;color:var(--text-dim);">• <b>${escapeHtml(r.name)}:</b> ${escapeHtml(r.text)}${r.rating ? ' (' + r.rating + '分)' : ''}</div>`;
+          }
+        });
+        if (agg.data.ratingAvg) {
+          html += `<div class="agg-avg">${agg.data.ratingAvg} <span style="font-size:0.5em;color:var(--text-dim);">/ ${activity.ratingScale || 10}</span></div>`;
+        }
+      }
+      break;
+    }
+    default:
+      html += `<pre style="font-size:0.75em;color:var(--text-dim);overflow-x:auto;">${escapeHtml(JSON.stringify(agg.data, null, 2))}</pre>`;
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function renderPlayerResponses(responses, activity) {
+  let html = '<div class="player-resp-list">';
+  html += '<div class="resp-title">📝 各玩家回答</div>';
+  Object.entries(responses).forEach(([name, resp]) => {
+    html += '<div class="resp-item">';
+    html += `<span class="name">${escapeHtml(name)}</span>`;
+    let dataParts = [];
+    switch (activity.type) {
+      case 'multi-select':
+        dataParts.push((resp.selected || []).map(s => escapeHtml(s)).join(', '));
+        break;
+      case 'vote':
+        dataParts.push(Array.isArray(resp.selected) ? resp.selected.map(s => escapeHtml(s)).join(', ') : escapeHtml(resp.selected || resp.choice || ''));
+        break;
+      case 'rating-1-5':
+        dataParts.push(`${resp.rating || resp.value || '-'}分`);
+        break;
+      case 'three-box':
+        activity.boxes.forEach(b => { if (resp[b.key]) dataParts.push(`${b.label}: ${escapeHtml(resp[b.key])}`); });
+        if (resp.rating) dataParts.push(`${resp.rating}分`);
+        break;
+      case 'complex-eval':
+        activity.parts.forEach(p => {
+          if (resp[p.key]) dataParts.push(`${p.label}: ${escapeHtml(resp[p.key])}`);
+        });
+        break;
+      case 'coordinate-placement':
+        dataParts.push(`${Object.keys(resp.positions || {}).length}个已定位`);
+        break;
+      case 'categorize-2zone':
+        activity.categories.forEach(c => {
+          if (resp[c.key]) {
+            const val = Array.isArray(resp[c.key]) ? resp[c.key].map(s => escapeHtml(s)).join(', ') : escapeHtml(resp[c.key]);
+            let txt = `${c.label}: ${val}`;
+            // Show "其他" custom text
+            if (resp[c.key] === '其他' && resp[c.key + '_otherText']) {
+              txt += ` ("${escapeHtml(resp[c.key + '_otherText'])}")`;
+            }
+            dataParts.push(txt);
+          }
+        });
+        break;
+      case 'text-list':
+        if (activity.fields) activity.fields.forEach(f => { if (resp[f.key]) dataParts.push(`${f.label}: ${escapeHtml(resp[f.key])}`); });
+        break;
+      case 'text-input':
+        if (resp.text) dataParts.push(escapeHtml(resp.text));
+        if (resp.rating) dataParts.push(`${resp.rating}分`);
+        break;
+      default:
+        dataParts.push(JSON.stringify(resp));
+    }
+    html += `<div class="data">${dataParts.join(' | ')}</div>`;
+    html += '</div>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderParticipantsList() {
+  if (!currentState.participants) return '';
+  let html = '<div class="participant-list">';
+  currentState.participants.forEach(p => {
+    html += `<div class="p-item"><span class="p-dot ${p.online ? '' : 'offline'}"></span>${escapeHtml(p.name)}${p.groupType ? ' (' + (p.groupType === 'tcm' ? 'Group A' : 'Group B') + ')' : ''}</div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+// ===== STIMULUS IMAGES =====
+function renderStimulusImages(t, viewType) {
+  if (!t) return '';
+
+  // Cover page: full-screen background image with centered bold text overlay
+  if (t.coverText) {
+    const imgUrl = t.coverImage ? '/stimulus/' + t.coverImage : '';
+    let html = '<div class="cover-page">';
+    if (imgUrl) {
+      html += `<img src="${imgUrl}" class="cover-bg" alt="背景图" onerror="this.style.display='none';">`;
+    }
+    html += `<div class="cover-text">${t.coverText}</div>`;
+    html += '</div>';
+    return html;
+  }
+
+  // Check for simple text display pattern: [展示："xxx"]
+  if (t.imagePlaceholder) {
+    const textMatch = t.imagePlaceholder.match(/^\[展示：[""](.+)[""]\]$/);
+    if (textMatch) {
+      const displayText = textMatch[1];
+      const isSmall = displayText.length > 15;
+      return '<div class="display-text' + (isSmall ? ' small' : '') + '">' + displayText + '</div>';
+    }
+  }
+
+  if (Array.isArray(t.imageUrls) && t.imageUrls.length > 0) {
+    var html = '<div class="stimulus-images">';
+    var urls = t.imageUrls;
+    for (var i = 0; i < urls.length; i++) {
+      var url = urls[i];
+      var fullUrl = '/stimulus/' + url;
+      var isMulti = urls.length > 1;
+      var isLogo = url.indexOf('logos/') !== -1;
+      var isVLineup = url.indexOf('vehicle/') !== -1 && url.indexOf('lineup') !== -1;
+      var wrapClass = 'stimulus-img-wrap';
+      if (isMulti && !isLogo) wrapClass += ' multi';
+      if (isLogo) wrapClass += ' logo';
+      if (isVLineup) wrapClass += ' vehicle-lineup';
+      if (t.largeImages) wrapClass += ' large';
+      html += '<div class="' + wrapClass + '" onclick="openImageModal(\'' + fullUrl + '\')">';
+      html += '<img src="' + fullUrl + '" alt="素材图 ' + (i+1) + '" loading="lazy" onerror="handleImgError(this)">';
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  // Fallback: text-only placeholder
+  if (t.imagePlaceholder) return '<div style="color:var(--text-dim);text-align:center;padding:20px;font-size:0.9em;">' + t.imagePlaceholder + '</div>';
+  return '';
+}
+
+function openImageModal(url) {
+  const modal = document.getElementById('image-modal');
+  if (!modal) return;
+  modal.innerHTML = `<img src="${url}" alt="放大图片"><button class="modal-close" onclick="document.getElementById('image-modal').classList.remove('active')">✕</button>`;
+  modal.classList.add('active');
+}
+
+// ===== PLAYLIST GRID =====
+function renderPlaylistGrid(country) {
+  const cardCount = 4;
+  const basePath = country === 'china' ? '/playlist-cards/final-card' : country === 'japan' ? '/playlist-cards/final-card' : '/playlist-cards/final-card';
+  // Card numbering: china=1-4, japan=5-8, korea=9-12
+  const startCard = country === 'china' ? 1 : country === 'japan' ? 5 : 9;
+  const countryLabel = country === 'china' ? 'Region A' : country === 'japan' ? 'Region B' : 'Region C';
+
+  let html = '<div class="playlist-grid">';
+  for (let i = 0; i < cardCount; i++) {
+    const cardNum = startCard + i;
+    const focusIdx = i;
+    const isFocused = currentState.playlistFocus === focusIdx;
+    html += `<div class="playlist-card" style="${isFocused ? 'border-color:var(--orange);' : ''}" onclick="${isModerator ? `focusPlaylist(${focusIdx})` : ''}">`;
+    const cardNumStr = String(cardNum).padStart(2, '0');
+    html += `<img src="/playlist-cards/final-card-${cardNumStr}.png" alt="${countryLabel} Playlist ${i+1}" onerror="this.style.display='none';this.nextElementSibling.style.padding='40px';">`;
+    html += `<div class="card-label">${countryLabel} Playlist 活动 ${String(i+1).padStart(2,'0')}</div>`;
+    html += '</div>';
+  }
+  html += '</div>';
+
+  // Enlarged view
+  if (currentState.playlistFocus !== null) {
+    const cardNum = startCard + currentState.playlistFocus;
+    html += `<div class="playlist-overlay" onclick="${isModerator ? 'unfocusPlaylist()' : ''}">`;
+    const cardNumStr = String(cardNum).padStart(2, '0');
+    html += `<img src="/playlist-cards/final-card-${cardNumStr}.png" alt="Playlist ${currentState.playlistFocus+1}">`;
+    if (isModerator) html += '<button class="close-btn">关闭 (点击图片外区域)</button>';
+    html += '</div>';
+  }
+
+  return html;
+}
+
+function focusPlaylist(idx) {
+  if (socket) socket.emit('playlist-focus', { cardIndex: idx });
+}
+function unfocusPlaylist() {
+  if (socket) socket.emit('playlist-unfocus');
+}
+
+// ===== ACTIVITY RENDERING (Participant) =====
+function renderActivityForParticipant(activity, myResponse) {
+  let html = '<div class="activity-container">';
+  html += `<div class="activity-name">${activity.name}</div>`;
+  if (activity.instructions) html += `<div class="activity-instructions">${activity.instructions}</div>`;
+
+  switch (activity.type) {
+    case 'coordinate-placement':
+      html += renderCoordinatePlacement(activity, myResponse);
+      break;
+    case 'multi-select':
+      html += renderMultiSelect(activity, myResponse);
+      break;
+    case 'categorize-2zone':
+      html += renderCategorize2Zone(activity, myResponse);
+      break;
+    case 'three-box':
+      html += renderThreeBox(activity, myResponse);
+      break;
+    case 'vote':
+      html += renderVote(activity, myResponse);
+      break;
+    case 'rating-1-5':
+      html += renderRating15(activity, myResponse);
+      break;
+    case 'complex-eval':
+      html += renderComplexEval(activity, myResponse);
+      break;
+    case 'text-list':
+      html += renderTextList(activity, myResponse);
+      break;
+    case 'text-input':
+      html += renderTextInput(activity, myResponse);
+      break;
+    default:
+      html += `<div>活动类型: ${activity.type}</div>`;
+  }
+
+  // Submit button
+  if (activity.type !== 'coordinate-placement' && activity.type !== 'categorize-2zone') {
+    html += `<button class="btn-submit" onclick="submitActivity()">提交回答</button>`;
+    html += '<div class="submit-status" id="submit-status"></div>';
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function renderCoordinatePlacement(activity, myResponse) {
+  const positions = (myResponse && myResponse.positions) || {};
+  const placedItems = [];
+  const unplacedItems = [];
+  activity.items.forEach(item => {
+    if (positions[item]) { placedItems.push(item); }
+    else { unplacedItems.push(item); }
+  });
+
+  let html = '<div class="coord-wrapper">';
+
+  // Pool for unplaced items
+  if (unplacedItems.length > 0) {
+    html += '<div class="coord-pool" id="coord-pool">';
+    unplacedItems.forEach(item => {
+      html += `<div class="draggable-item" data-item="${item}">${item}</div>`;
+    });
+    html += '</div>';
+  }
+
+  // Canvas for axes + placed items
+  html += '<div class="coord-canvas" id="coord-canvas">';
+  html += '<div class="axis-label top-center">' + (activity.yAxis?.top || '') + '</div>';
+  html += '<div class="axis-label right-center">' + (activity.xAxis?.right || '') + '</div>';
+  html += '<div class="axis-label bottom-center">' + (activity.yAxis?.bottom || '') + '</div>';
+  html += '<div class="axis-label left-center">' + (activity.xAxis?.left || '') + '</div>';
+  // Grid lines
+  for (let i = 1; i < 4; i++) {
+    html += `<div class="grid-line h" style="top:${i*25}%;"></div>`;
+    html += `<div class="grid-line v" style="left:${i*25}%;"></div>`;
+  }
+  // Center cross
+  html += '<div class="grid-line h" style="top:50%;background:rgba(255,255,255,0.1);"></div>';
+  html += '<div class="grid-line v" style="left:50%;background:rgba(255,255,255,0.1);"></div>';
+
+  // Placed items
+  placedItems.forEach(item => {
+    const pos = positions[item];
+    html += `<div class="draggable-item" data-item="${item}" style="left:${pos.x*100}%;top:${(1-pos.y)*100}%;">${item}</div>`;
+  });
+
+  html += '</div></div>';
+  html += '<div style="margin-top:8px;font-size:0.8em;color:var(--text-dim);text-align:center;">拖动上方标签到坐标系上定位（拖动后自动保存）</div>';
+  return html;
+}
+
+function renderMultiSelect(activity, myResponse) {
+  const selected = localStateInitialized ? multiSelectState : ((myResponse && myResponse.selected) || []);
+  let html = '<div class="multi-select-grid">';
+  activity.items.forEach(item => {
+    const isSel = selected.includes(item);
+    html += `<div class="multi-select-item ${isSel ? 'selected' : ''}" onclick="toggleMultiSelect('${item.replace(/'/g, "\\'")}')">`;
+    html += `<div class="check"></div><span>${item}</span></div>`;
+    // "其他"选项勾选后出现填空（跨整行显示）
+    if (item === '其他') {
+      const otherText = (myActivityData.multiOtherText !== undefined) ? myActivityData.multiOtherText : (myResponse && myResponse.otherText) || '';
+      html += `<div class="ms-other-input" style="grid-column:1 / -1;margin-top:4px;display:${isSel ? 'block' : 'none'};"><input type="text" oninput="myActivityData.multiOtherText=this.value" value="${otherText.replace(/"/g, '&quot;')}" placeholder="请填写具体内容..." style="width:100%;padding:8px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);"></div>`;
+    }
+  });
+  html += '</div>';
+  html += `<div class="multi-select-counter">已选择 <span id="ms-count">${selected.length}</span> / ${activity.maxSelect || '不限'}</div>`;
+  return html;
+}
+
+function renderCategorize2Zone(activity, myResponse) {
+  const cats = activity.categories || [];
+  const allItems = activity.items || [];
+  // Initialize local state — single string per category (not array)
+  if (!myActivityData.cat2zone) {
+    myActivityData.cat2zone = {};
+    myActivityData.cat2zoneOtherText = {};
+    cats.forEach(cat => {
+      // Support both old array format and new single-value format
+      const saved = myResponse && myResponse[cat.key];
+      myActivityData.cat2zone[cat.key] = Array.isArray(saved) ? (saved[0] || '') : (saved || '');
+      // Restore "其他" custom text
+      myActivityData.cat2zoneOtherText[cat.key] = (myResponse && myResponse[cat.key + '_otherText']) || '';
+    });
+  }
+
+  let html = '<div class="cat-2zone-wrapper">';
+
+  // Pool of unplaced items — only hide if placed in ALL categories (allow same item in different boxes)
+  const placedInAllCategories = new Set();
+  const categoryKeys = cats.map(c => c.key);
+  allItems.forEach(item => {
+    if (categoryKeys.length && categoryKeys.every(key => myActivityData.cat2zone[key] === item)) {
+      placedInAllCategories.add(item);
+    }
+  });
+
+  html += '<div class="cat-2zone-pool" id="cat2zone-pool">';
+  html += '<div style="font-size:0.8em;color:var(--text-dim);margin-bottom:8px;">活动标签（拖动到下方框中）</div>';
+  html += '<div style="display:flex;flex-wrap:wrap;gap:8px;">';
+  allItems.forEach(item => {
+    if (placedInAllCategories.has(item)) return; // Only skip if placed in ALL categories
+    html += `<div class="cat2zone-item" data-item="${escapeHtml(item)}">${escapeHtml(item)}</div>`;
+  });
+  html += '</div></div>';
+
+  // Drop zones
+  html += '<div class="cat-2zone-zones">';
+  cats.forEach(cat => {
+    const placedItem = myActivityData.cat2zone[cat.key] || '';
+    html += `<div class="cat-2zone-drop" data-cat="${cat.key}" id="cat2zone-drop-${cat.key}">`;
+    html += `<div class="cat-2zone-drop-label">${cat.label}</div>`;
+    if (placedItem) {
+      html += `<div class="cat2zone-item placed" data-item="${escapeHtml(placedItem)}" data-cat="${cat.key}">${escapeHtml(placedItem)}</div>`;
+      // Show text input for "其他" custom content
+      if (placedItem === '其他') {
+        const otherText = myActivityData.cat2zoneOtherText && myActivityData.cat2zoneOtherText[cat.key] || '';
+        html += `<input type="text" class="cat2zone-other-input" data-cat="${cat.key}" value="" data-init-text="${escapeHtml(otherText)}" placeholder="请填写具体内容..." oninput="saveCat2ZoneOtherText('${cat.key}', this.value)" style="width:100%;margin-top:8px;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:0.85em;">`;
+      }
+    } else {
+      html += '<div class="cat-2zone-drop-hint">拖入活动标签</div>';
+    }
+    html += '</div>';
+  });
+  html += '</div>';
+
+  html += '<div style="margin-top:8px;font-size:0.8em;color:var(--text-dim);text-align:center;">拖动标签到对应框中（每个框只能放一个，拖入新标签会替换旧的）</div>';
+  html += '</div>';
+  return html;
+}
+
+function renderThreeBox(activity, myResponse) {
+  // Use local state when available (preserves unsaved changes)
+  const savedResp = localStateInitialized ? { ...myResponse, rating: ratingState } : myResponse;
+  let html = '<div class="three-box-grid">';
+  (activity.boxes || []).forEach(box => {
+    const val = (myActivityData.threeBoxTexts && myActivityData.threeBoxTexts[box.key]) || (savedResp && savedResp[box.key]) || '';
+    html += `<div class="three-box"><div class="box-label">${box.label}</div>`;
+    html += `<textarea data-box="${box.key}" oninput="saveThreeBoxText('${box.key}', this.value)" placeholder="填写内容...">${val}</textarea></div>`;
+  });
+  html += '</div>';
+
+  if (activity.hasRating) {
+    const scale = activity.ratingScale || 5;
+    const currentRating = ratingState || 0;
+    html += '<div style="margin-top:16px;text-align:center;">';
+    html += `<div style="font-size:0.85em;color:var(--text-dim);margin-bottom:6px;">${activity.ratingLabel || '打分'} (1-${scale})</div>`;
+    html += '<div class="rating-row">';
+    for (let i = 1; i <= scale; i++) {
+      const isSel = currentRating == i;
+      html += `<div class="rating-btn ${isSel ? 'selected' : ''}" onclick="setRating(${i})"><span class="num">${i}</span></div>`;
+    }
+    html += '</div>';
+    if (activity.ratingLabels) {
+      html += '<div class="rating-labels">';
+      activity.ratingLabels.forEach((label, i) => {
+        if (label) html += `<span style="flex:${i===0?1:(i===activity.ratingLabels.length-1?1:1)};">${label}</span>`;
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+  }
+  return html;
+}
+
+function renderVote(activity, myResponse) {
+  const selected = localStateInitialized ? voteState : ((myResponse && (myResponse.selected || myResponse.choice)) || []);
+  const selArr = Array.isArray(selected) ? selected : [selected];
+  let html = '<div class="vote-options">';
+  (activity.options || []).forEach(opt => {
+    const isSel = selArr.includes(opt);
+    html += `<div class="vote-option ${isSel ? 'selected' : ''}" onclick="toggleVote('${opt.replace(/'/g, "\\'")}')">${opt}</div>`;
+    // "其他"选项勾选后出现填空
+    if (opt === '其他') {
+      const otherText = (myActivityData.voteOtherText !== undefined) ? myActivityData.voteOtherText : (myResponse && myResponse.otherText) || '';
+      html += `<div class="vote-other-input" style="margin-top:6px;display:${isSel ? 'block' : 'none'};"><input type="text" oninput="myActivityData.voteOtherText=this.value" value="${otherText.replace(/"/g, '&quot;')}" placeholder="请填写具体内容..." style="width:100%;padding:8px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);"></div>`;
+    }
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderRating15(activity, myResponse) {
+  const currentRating = localStateInitialized ? ratingState : ((myResponse && (myResponse.rating || myResponse.value)) || 0);
+  let html = '<div style="text-align:center;">';
+  html += '<div class="rating-row">';
+  for (let i = 1; i <= 5; i++) {
+    const isSel = currentRating == i;
+    let label = '';
+    if (activity.ratingLabels) label = activity.ratingLabels[i-1] || '';
+    html += `<div class="rating-btn ${isSel ? 'selected' : ''}" onclick="setRating(${i})"><span class="num">${i}</span><span class="label">${label}</span></div>`;
+  }
+  html += '</div>';
+  html += '</div>';
+  return html;
+}
+
+function renderComplexEval(activity, myResponse) {
+  const resp = localStateInitialized ? complexState : (myResponse || {});
+  let html = '';
+  (activity.parts || []).forEach(part => {
+    html += '<div class="complex-eval-part">';
+    html += `<div class="part-label">${part.label}</div>`;
+    if (part.type === 'rating-1-5') {
+      const val = resp[part.key] || 0;
+      html += '<div class="rating-row">';
+      for (let i = 1; i <= 5; i++) {
+        html += `<div class="rating-btn ${val==i ? 'selected' : ''}" onclick="setComplexRating('${part.key}', ${i})"><span class="num">${i}</span></div>`;
+      }
+      html += '</div>';
+    } else if (part.type === 'text-input') {
+      const val = (myActivityData.complexTexts && myActivityData.complexTexts[part.key]) || (resp && resp[part.key]) || '';
+      html += `<textarea data-part="${part.key}" oninput="saveComplexText('${part.key}', this.value)" placeholder="${part.placeholder || ''}">${val}</textarea>`;
+    }
+    html += '</div>';
+  });
+  return html;
+}
+
+function renderTextList(activity, myResponse) {
+  let html = '<div class="text-list-fields">';
+  (activity.fields || []).forEach(f => {
+    const val = (myActivityData.textListFields && myActivityData.textListFields[f.key]) || (myResponse && myResponse[f.key]) || '';
+    html += `<div class="text-list-field"><label>${f.label}</label><input type="text" data-field="${f.key}" oninput="saveTextListField('${f.key}', this.value)" value="${val.replace(/"/g, '&quot;')}" placeholder="填写..."></div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderTextInput(activity, myResponse) {
+  const text = (myActivityData.tiText !== undefined) ? myActivityData.tiText : ((myResponse && myResponse.text) || '');
+  let html = '<div class="text-input-area">';
+  html += `<textarea id="ti-text" oninput="myActivityData.tiText=this.value" placeholder="${activity.placeholder || '填写...'}">${text}</textarea>`;
+  if (activity.hasRating) {
+    const scale = activity.ratingScale || 10;
+    const rating = localStateInitialized ? ratingState : ((myResponse && myResponse.rating) || 0);
+    html += `<div style="margin-top:12px;text-align:center;"><div style="font-size:0.85em;color:var(--text-dim);margin-bottom:6px;">${activity.ratingLabel || '打分'} (1-${scale})</div>`;
+    html += '<div class="rating-row">';
+    for (let i = 1; i <= Math.min(scale, 10); i++) {
+      html += `<div class="rating-btn ${rating==i ? 'selected' : ''}" onclick="setRating(${i})"><span class="num">${i}</span></div>`;
+    }
+    html += '</div></div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+// ===== ACTIVITY INTERACTION =====
+let multiSelectState = [];
+let voteState = [];
+let ratingState = 0;
+let complexState = {};
+let localStateInitialized = false; // Track if local state has been loaded for current page
+
+function initActivityComponents() {
+  if (!currentState.currentTopic || !currentState.currentTopic.activity) return;
+  if (!currentState.activityRevealed && !isModerator) return;
+
+  const activity = currentState.currentTopic.activity;
+  const myResp = currentState.currentTopic.myActivityResponse || {};
+
+  // Only initialize local state from saved response ONCE per page
+  // (not on every re-render — preserves unsaved local changes)
+  if (!localStateInitialized) {
+    if (activity.type === 'multi-select') {
+      multiSelectState = [...((myResp.selected) || [])];
+    } else if (activity.type === 'vote') {
+      const sel = myResp.selected || myResp.choice || [];
+      voteState = Array.isArray(sel) ? [...sel] : [sel];
+    } else if (activity.type === 'rating-1-5' || activity.type === 'text-input') {
+      ratingState = myResp.rating || myResp.value || 0;
+    } else if (activity.type === 'complex-eval') {
+      complexState = { ...myResp };
+    } else if (activity.type === 'three-box') {
+      ratingState = myResp.rating || 0;
+    }
+    localStateInitialized = true;
+  }
+
+  // Init coordinate placement drag
+  if (activity.type === 'coordinate-placement') {
+    initCoordDrag(activity);
+  }
+
+  // Init categorize-2zone drag
+  if (activity.type === 'categorize-2zone') {
+    initCat2ZoneDrag(activity);
+  }
+}
+
+function initCoordDrag(activity) {
+  const pool = document.getElementById('coord-pool');
+  const canvas = document.getElementById('coord-canvas');
+  if (!canvas) return;
+
+  // Pool items -> drag into canvas
+  if (pool) {
+    pool.querySelectorAll('.draggable-item').forEach(item => {
+      initPoolItemDrag(item, pool, canvas);
+    });
+  }
+
+  // Canvas items -> drag within canvas
+  canvas.querySelectorAll('.draggable-item').forEach(item => {
+    initCanvasItemDrag(item, canvas);
+  });
+
+  // Restore positions from saved response — ONLY if local state is empty
+  // (prevents overwriting just-dragged positions with stale server data)
+  if (!myActivityData.positions || Object.keys(myActivityData.positions).length === 0) {
+    const myResp = currentState.currentTopic.myActivityResponse;
+    if (myResp && myResp.positions) {
+      myActivityData.positions = { ...myResp.positions };
+    }
+  }
+}
+
+function initPoolItemDrag(item, pool, canvas) {
+  let isDragging = false;
+  let clone = null;
+  let startX, startY, startLeft, startTop;
+  let lastTouchTime = 0;
+
+  const onStart = (e) => {
+    if (e.type === 'mousedown' && Date.now() - lastTouchTime < 500) return;
+    if (e.type === 'touchstart') lastTouchTime = Date.now();
+    e.preventDefault();
+    isDragging = true;
+    isCoordDragging = true;
+    item.classList.add('dragging');
+    const touch = e.touches ? e.touches[0] : e;
+    startX = touch.clientX;
+    startY = touch.clientY;
+    const rect = item.getBoundingClientRect();
+    startLeft = rect.left;
+    startTop = rect.top;
+    clone = item.cloneNode(true);
+    clone.style.position = 'fixed';
+    clone.style.zIndex = '10000';
+    clone.style.pointerEvents = 'none';
+    clone.style.left = startLeft + 'px';
+    clone.style.top = startTop + 'px';
+    clone.style.width = rect.width + 'px';
+    clone.style.height = rect.height + 'px';
+    document.body.appendChild(clone);
+    item.style.opacity = '0.3';
+
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onEnd);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd);
+  };
+
+  const onMove = (e) => {
+    if (!isDragging || !clone) return;
+    e.preventDefault();
+    const touch = e.touches ? e.touches[0] : e;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    clone.style.left = (startLeft + dx) + 'px';
+    clone.style.top = (startTop + dy) + 'px';
+  };
+
+  const onEnd = (e) => {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onEnd);
+    document.removeEventListener('touchmove', onMove);
+    document.removeEventListener('touchend', onEnd);
+    if (!isDragging) return;
+    isDragging = false;
+    isCoordDragging = false;
+    item.classList.remove('dragging');
+    if (clone) { clone.remove(); clone = null; }
+    item.style.opacity = '';
+
+    const canvasRect = canvas.getBoundingClientRect();
+    const touch = e.changedTouches ? e.changedTouches[0] : e;
+    const dropX = touch.clientX;
+    const dropY = touch.clientY;
+
+    if (dropX >= canvasRect.left && dropX <= canvasRect.right &&
+        dropY >= canvasRect.top && dropY <= canvasRect.bottom) {
+      const x = (dropX - canvasRect.left) / canvasRect.width;
+      const y = 1 - (dropY - canvasRect.top) / canvasRect.height;
+      if (!myActivityData.positions) myActivityData.positions = {};
+      myActivityData.positions[item.dataset.item] = {
+        x: Math.max(0, Math.min(1, x)),
+        y: Math.max(0, Math.min(1, y))
+      };
+      submitCoordPlacement();
+      renderApp();
+    }
+  };
+
+  item.addEventListener('mousedown', onStart);
+  item.addEventListener('touchstart', onStart, { passive: false });
+  // Prevent Chrome native drag from interfering
+  item.addEventListener('dragstart', (e) => e.preventDefault());
+}
+
+function initCanvasItemDrag(item, canvas) {
+  let isDragging = false;
+  let startX, startY, startLeft, startTop;
+  let lastTouchTime = 0;
+
+  const onStart = (e) => {
+    if (e.type === 'mousedown' && Date.now() - lastTouchTime < 500) return;
+    if (e.type === 'touchstart') lastTouchTime = Date.now();
+    e.preventDefault();
+    isDragging = true;
+    isCoordDragging = true;
+    item.classList.add('dragging');
+    const touch = e.touches ? e.touches[0] : e;
+    startX = touch.clientX;
+    startY = touch.clientY;
+    const rect = item.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    startLeft = rect.left - canvasRect.left + rect.width / 2;
+    startTop = rect.top - canvasRect.top + rect.height / 2;
+
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onEnd);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd);
+  };
+
+  const onMove = (e) => {
+    if (!isDragging) return;
+    e.preventDefault();
+    const touch = e.touches ? e.touches[0] : e;
+    const canvasRect = canvas.getBoundingClientRect();
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    let newLeft = Math.max(0, Math.min(canvasRect.width, startLeft + dx));
+    let newTop = Math.max(0, Math.min(canvasRect.height, startTop + dy));
+    item.style.left = newLeft + 'px';
+    item.style.top = newTop + 'px';
+  };
+
+  const onEnd = () => {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onEnd);
+    document.removeEventListener('touchmove', onMove);
+    document.removeEventListener('touchend', onEnd);
+    if (!isDragging) return;
+    isDragging = false;
+    isCoordDragging = false;
+    item.classList.remove('dragging');
+    const canvasRect = canvas.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    const x = (itemRect.left - canvasRect.left + itemRect.width / 2) / canvasRect.width;
+    const y = 1 - (itemRect.top - canvasRect.top + itemRect.height / 2) / canvasRect.height;
+    if (!myActivityData.positions) myActivityData.positions = {};
+    myActivityData.positions[item.dataset.item] = {
+      x: Math.max(0, Math.min(1, x)),
+      y: Math.max(0, Math.min(1, y))
+    };
+    submitCoordPlacement();
+  };
+
+  item.addEventListener('mousedown', onStart);
+  item.addEventListener('touchstart', onStart, { passive: false });
+  // Prevent Chrome native drag from interfering
+  item.addEventListener('dragstart', (e) => e.preventDefault());
+}
+
+// ===== CATEGORIZE-2ZONE DRAG =====
+function initCat2ZoneDrag(activity) {
+  const pool = document.getElementById('cat2zone-pool');
+  const dropZones = document.querySelectorAll('.cat-2zone-drop');
+
+  // Pool items -> drag to a drop zone
+  if (pool) {
+    pool.querySelectorAll('.cat2zone-item').forEach(item => {
+      initCat2ZonePoolDrag(item, activity);
+    });
+  }
+
+  // Placed items -> drag back to pool or to another zone
+  dropZones.forEach(zone => {
+    const placedItem = zone.querySelector('.cat2zone-item.placed');
+    if (placedItem) {
+      initCat2ZonePlacedDrag(placedItem, activity);
+    }
+  });
+
+  // Initialize "其他" text input values from data attribute
+  const otherInputs = document.querySelectorAll('.cat2zone-other-input');
+  otherInputs.forEach(input => {
+    const initText = input.dataset.initText || '';
+    input.value = initText;
+  });
+}
+
+function initCat2ZonePoolDrag(item, activity) {
+  let isDragging = false;
+  let clone = null;
+  let startX, startY, startLeft, startTop;
+  let lastTouchTime = 0;
+
+  const onStart = (e) => {
+    if (e.type === 'mousedown' && Date.now() - lastTouchTime < 500) return;
+    if (e.type === 'touchstart') lastTouchTime = Date.now();
+    e.preventDefault();
+    isDragging = true;
+    isCoordDragging = true;
+    item.classList.add('dragging');
+    const touch = e.touches ? e.touches[0] : e;
+    startX = touch.clientX;
+    startY = touch.clientY;
+    const rect = item.getBoundingClientRect();
+    startLeft = rect.left;
+    startTop = rect.top;
+    clone = item.cloneNode(true);
+    clone.style.position = 'fixed';
+    clone.style.zIndex = '10000';
+    clone.style.pointerEvents = 'none';
+    clone.style.left = startLeft + 'px';
+    clone.style.top = startTop + 'px';
+    clone.style.width = rect.width + 'px';
+    clone.style.height = rect.height + 'px';
+    document.body.appendChild(clone);
+    item.style.opacity = '0.3';
+
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onEnd);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd);
+  };
+
+  const onMove = (e) => {
+    if (!isDragging || !clone) return;
+    e.preventDefault();
+    const touch = e.touches ? e.touches[0] : e;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    clone.style.left = (startLeft + dx) + 'px';
+    clone.style.top = (startTop + dy) + 'px';
+
+    // Highlight drop zone
+    document.querySelectorAll('.cat-2zone-drop').forEach(z => z.classList.remove('drag-over'));
+    const targetZone = getDropZoneAt(touch.clientX, touch.clientY);
+    if (targetZone) targetZone.classList.add('drag-over');
+  };
+
+  const onEnd = (e) => {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onEnd);
+    document.removeEventListener('touchmove', onMove);
+    document.removeEventListener('touchend', onEnd);
+    document.querySelectorAll('.cat-2zone-drop').forEach(z => z.classList.remove('drag-over'));
+    if (!isDragging) return;
+    isDragging = false;
+    isCoordDragging = false;
+    item.classList.remove('dragging');
+    if (clone) { clone.remove(); clone = null; }
+    item.style.opacity = '';
+
+    const touch = e.changedTouches ? e.changedTouches[0] : e;
+    const targetZone = getDropZoneAt(touch.clientX, touch.clientY);
+    if (targetZone) {
+      const catKey = targetZone.dataset.cat;
+      const itemName = item.dataset.item;
+      // Clear otherText for target category (will be re-filled if "其他")
+      if (myActivityData.cat2zoneOtherText) myActivityData.cat2zoneOtherText[catKey] = '';
+      // Set in target category (replaces existing — maxPerCategory=1 enforced by single slot)
+      myActivityData.cat2zone[catKey] = itemName;
+      submitCategorize();
+      renderApp();
+    }
+  };
+
+  item.addEventListener('mousedown', onStart);
+  item.addEventListener('touchstart', onStart, { passive: false });
+  item.addEventListener('dragstart', (e) => e.preventDefault());
+}
+
+function initCat2ZonePlacedDrag(item, activity) {
+  let isDragging = false;
+  let clone = null;
+  let startX, startY, startLeft, startTop;
+  const originalCat = item.dataset.cat;
+  let lastTouchTime = 0;
+
+  const onStart = (e) => {
+    if (e.type === 'mousedown' && Date.now() - lastTouchTime < 500) return;
+    if (e.type === 'touchstart') lastTouchTime = Date.now();
+    e.preventDefault();
+    isDragging = true;
+    isCoordDragging = true;
+    item.classList.add('dragging');
+    const touch = e.touches ? e.touches[0] : e;
+    startX = touch.clientX;
+    startY = touch.clientY;
+    const rect = item.getBoundingClientRect();
+    startLeft = rect.left;
+    startTop = rect.top;
+    clone = item.cloneNode(true);
+    clone.style.position = 'fixed';
+    clone.style.zIndex = '10000';
+    clone.style.pointerEvents = 'none';
+    clone.style.left = startLeft + 'px';
+    clone.style.top = startTop + 'px';
+    clone.style.width = rect.width + 'px';
+    clone.style.height = rect.height + 'px';
+    document.body.appendChild(clone);
+    item.style.opacity = '0.3';
+
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onEnd);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd);
+  };
+
+  const onMove = (e) => {
+    if (!isDragging || !clone) return;
+    e.preventDefault();
+    const touch = e.touches ? e.touches[0] : e;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    clone.style.left = (startLeft + dx) + 'px';
+    clone.style.top = (startTop + dy) + 'px';
+
+    document.querySelectorAll('.cat-2zone-drop').forEach(z => z.classList.remove('drag-over'));
+    const targetZone = getDropZoneAt(touch.clientX, touch.clientY);
+    if (targetZone) targetZone.classList.add('drag-over');
+  };
+
+  const onEnd = (e) => {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onEnd);
+    document.removeEventListener('touchmove', onMove);
+    document.removeEventListener('touchend', onEnd);
+    document.querySelectorAll('.cat-2zone-drop').forEach(z => z.classList.remove('drag-over'));
+    if (!isDragging) return;
+    isDragging = false;
+    isCoordDragging = false;
+    item.classList.remove('dragging');
+    if (clone) { clone.remove(); clone = null; }
+    item.style.opacity = '';
+
+    const touch = e.changedTouches ? e.changedTouches[0] : e;
+    const targetZone = getDropZoneAt(touch.clientX, touch.clientY);
+
+    if (targetZone) {
+      const newCat = targetZone.dataset.cat;
+      const itemName = item.dataset.item;
+      if (newCat !== originalCat) {
+        // Move to new category
+        myActivityData.cat2zone[originalCat] = '';
+        if (myActivityData.cat2zoneOtherText) {
+          // Move otherText if "其他" is moved
+          if (itemName === '其他') {
+            myActivityData.cat2zoneOtherText[newCat] = myActivityData.cat2zoneOtherText[originalCat] || '';
+          }
+          myActivityData.cat2zoneOtherText[originalCat] = '';
+        }
+        // Clear otherText for new target if not "其他"
+        if (itemName !== '其他' && myActivityData.cat2zoneOtherText) {
+          myActivityData.cat2zoneOtherText[newCat] = '';
+        }
+        myActivityData.cat2zone[newCat] = itemName;
+        submitCategorize();
+        renderApp();
+      }
+    } else {
+      // Dropped outside any zone -> remove from category, clear otherText
+      myActivityData.cat2zone[originalCat] = '';
+      if (myActivityData.cat2zoneOtherText) myActivityData.cat2zoneOtherText[originalCat] = '';
+      submitCategorize();
+      renderApp();
+    }
+  };
+
+  item.addEventListener('mousedown', onStart);
+  item.addEventListener('touchstart', onStart, { passive: false });
+  item.addEventListener('dragstart', (e) => e.preventDefault());
+}
+
+function getDropZoneAt(x, y) {
+  const zones = document.querySelectorAll('.cat-2zone-drop');
+  for (const zone of zones) {
+    const rect = zone.getBoundingClientRect();
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+      return zone;
+    }
+  }
+  return null;
+}
+
+function toggleCategorize(item, catKey) {
+  if (!myActivityData.cat2zone) return;
+  // Toggle: if already set, clear it; otherwise set it
+  if (myActivityData.cat2zone[catKey] === item) {
+    myActivityData.cat2zone[catKey] = '';
+  } else {
+    myActivityData.cat2zone[catKey] = item;
+  }
+  submitCategorize();
+  renderApp();
+}
+
+function submitCategorize() {
+  const topicId = currentState.currentTopic.id;
+  const pageId = currentState.currentTopic.pageId;
+  // Send as single-value strings (server stores whatever we send)
+  const responseData = {};
+  if (myActivityData.cat2zone) {
+    Object.entries(myActivityData.cat2zone).forEach(([key, val]) => {
+      responseData[key] = val || '';
+      // Include "其他" custom text
+      if (val === '其他' && myActivityData.cat2zoneOtherText && myActivityData.cat2zoneOtherText[key]) {
+        responseData[key + '_otherText'] = myActivityData.cat2zoneOtherText[key];
+      }
+    });
+  }
+  socket.emit('activity-response', { topicId, pageId, responseData });
+}
+
+// Text save helpers — preserve unsaved text in local state
+function saveThreeBoxText(key, val) {
+  if (!myActivityData.threeBoxTexts) myActivityData.threeBoxTexts = {};
+  myActivityData.threeBoxTexts[key] = val;
+}
+function saveComplexText(key, val) {
+  if (!myActivityData.complexTexts) myActivityData.complexTexts = {};
+  myActivityData.complexTexts[key] = val;
+}
+function saveTextListField(key, val) {
+  if (!myActivityData.textListFields) myActivityData.textListFields = {};
+  myActivityData.textListFields[key] = val;
+}
+function saveCat2ZoneOtherText(catKey, val) {
+  if (!myActivityData.cat2zoneOtherText) myActivityData.cat2zoneOtherText = {};
+  myActivityData.cat2zoneOtherText[catKey] = val;
+}
+
+function toggleMultiSelect(item) {
+  const activity = currentState.currentTopic.activity;
+  const max = activity.maxSelect || 999;
+  const idx = multiSelectState.indexOf(item);
+  if (idx >= 0) {
+    multiSelectState.splice(idx, 1);
+  } else {
+    if (multiSelectState.length >= max) {
+      multiSelectState.shift(); // Remove oldest
+    }
+    multiSelectState.push(item);
+  }
+  // Update UI
+  document.querySelectorAll('.multi-select-item').forEach(el => {
+    const itemName = el.querySelector('span').textContent;
+    el.classList.toggle('selected', multiSelectState.includes(itemName));
+  });
+  document.getElementById('ms-count').textContent = multiSelectState.length;
+  // Show/hide "其他" text input
+  document.querySelectorAll('.ms-other-input').forEach(el => {
+    el.style.display = multiSelectState.includes('其他') ? 'block' : 'none';
+  });
+}
+
+function toggleVote(opt) {
+  const idx = voteState.indexOf(opt);
+  if (idx >= 0) {
+    voteState.splice(idx, 1);
+  } else {
+    voteState.push(opt);
+  }
+  document.querySelectorAll('.vote-option').forEach(el => {
+    el.classList.toggle('selected', voteState.includes(el.textContent.trim()));
+  });
+  // Show/hide "其他" text input for vote
+  document.querySelectorAll('.vote-other-input').forEach(el => {
+    el.style.display = voteState.includes('其他') ? 'block' : 'none';
+  });
+}
+
+function setRating(val) {
+  ratingState = val;
+  document.querySelectorAll('.rating-btn').forEach(el => {
+    const num = parseInt(el.querySelector('.num').textContent);
+    el.classList.toggle('selected', num === val);
+  });
+}
+
+function setComplexRating(partKey, val) {
+  complexState[partKey] = val;
+  // Update UI — find the rating buttons within the correct part
+  const parts = document.querySelectorAll('.complex-eval-part');
+  parts.forEach(part => {
+    const label = part.querySelector('.part-label');
+    if (!label) return;
+    const partLabel = label.textContent;
+    const activity = currentState.currentTopic.activity;
+    const actPart = activity.parts.find(p => p.label === partLabel);
+    if (actPart && actPart.key === partKey) {
+      part.querySelectorAll('.rating-btn').forEach(el => {
+        const num = parseInt(el.querySelector('.num').textContent);
+        el.classList.toggle('selected', num === val);
+      });
+    }
+  });
+}
+
+function submitActivity() {
+  if (!currentState.currentTopic || !currentState.currentTopic.activity) return;
+  if (!currentState.currentTopic.pageId) return;
+
+  const activity = currentState.currentTopic.activity;
+  const topicId = currentState.currentTopic.id;
+  const pageId = currentState.currentTopic.pageId;
+
+  let responseData = {};
+
+  switch (activity.type) {
+    case 'multi-select':
+      responseData.selected = multiSelectState;
+      if (multiSelectState.includes('其他')) {
+        responseData.otherText = myActivityData.multiOtherText || '';
+      }
+      break;
+    case 'vote':
+      responseData.selected = voteState;
+      if (voteState.includes('其他')) {
+        responseData.otherText = myActivityData.voteOtherText || '';
+      }
+      break;
+    case 'rating-1-5':
+      responseData.rating = ratingState;
+      break;
+    case 'three-box':
+      document.querySelectorAll('.three-box textarea').forEach(ta => {
+        responseData[ta.dataset.box] = ta.value;
+      });
+      responseData.rating = ratingState;
+      break;
+    case 'complex-eval':
+      responseData = { ...complexState };
+      document.querySelectorAll('.complex-eval-part textarea').forEach(ta => {
+        responseData[ta.dataset.part] = ta.value;
+      });
+      break;
+    case 'text-list':
+      document.querySelectorAll('.text-list-field input').forEach(inp => {
+        responseData[inp.dataset.field] = inp.value;
+      });
+      break;
+    case 'text-input':
+      responseData.text = document.getElementById('ti-text')?.value || myActivityData.tiText || '';
+      responseData.rating = ratingState;
+      break;
+    default:
+      return;
+  }
+
+  socket.emit('activity-response', { topicId, pageId, responseData });
+  const statusEl = document.getElementById('submit-status');
+  if (statusEl) { statusEl.textContent = '✓ 已提交'; statusEl.style.color = 'var(--green)'; }
+}
+
+function submitCoordPlacement() {
+  const topicId = currentState.currentTopic.id;
+  const pageId = currentState.currentTopic.pageId;
+  socket.emit('activity-response', { topicId, pageId, responseData: { positions: myActivityData.positions || {} } });
+}
+
+// ===== NAVIGATION =====
+function navTopic(dir) { socket.emit('topic-nav', { direction: dir }); }
+function navPage(dir) { socket.emit('page-nav', { direction: dir }); }
+
+function toggleReveal() {
+  if (currentState.activityRevealed) {
+    socket.emit('hide-activity');
+  } else {
+    socket.emit('reveal-activity');
+  }
+}
+
+function timerCmd(action) { socket.emit('timer-command', { action }); }
+
+function togglePageDropdown() {
+  const list = document.getElementById('page-dropdown-list');
+  list.classList.toggle('show');
+  if (list.classList.contains('show')) {
+    buildPageDropdown();
+  }
+}
+
+function buildPageDropdown() {
+  const list = document.getElementById('page-dropdown-list');
+  if (!currentState.currentTopic) return;
+  const pages = currentState.pages_list || [];
+  let html = '';
+  pages.forEach((page, idx) => {
+    const isCurrent = idx === currentState.currentPageIndex;
+    html += `<div class="page-dropdown-item ${isCurrent ? 'current' : ''}" onclick="gotoPage(${idx})">`;
+    html += `<span class="code">${page.pageCode || ''}</span>${page.pageTitle || ''}`;
+    html += '</div>';
+  });
+  list.innerHTML = html;
+}
+
+function gotoTopic(idx) {
+  if (socket) socket.emit('topic-change', { index: idx });
+}
+
+function gotoPage(idx) {
+  document.getElementById('page-dropdown-list').classList.remove('show');
+  socket.emit('page-goto', { pageIndex: idx });
+}
+
+function switchSideTab(tab, el) {
+  activeSideTab = tab;
+  document.querySelectorAll('.side-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  const content = document.getElementById('side-content');
+  if (tab === 'participants') {
+    content.innerHTML = renderParticipantsList();
+  } else if (tab === 'topics') {
+    const agenda = currentState.agenda || [];
+    const currentIdx = currentState.currentTopicIndex;
+    let html = '<div class="topic-list">';
+    agenda.forEach((topic, idx) => {
+      const isCurrent = idx === currentIdx;
+      html += `<div class="topic-item ${isCurrent ? 'current' : ''}" onclick="gotoTopic(${idx})">`;
+      html += `<div class="topic-code">${topic.module || ''}</div>`;
+      html += `<div class="topic-title">${escapeHtml(topic.title)}</div>`;
+      html += `<div class="topic-duration">${topic.duration || ''}</div>`;
+      html += '</div>';
+    });
+    html += '</div>';
+    content.innerHTML = html;
+  }
+}
+
+// Close dropdown on outside click
+document.addEventListener('click', (e) => {
+  const dropdown = document.querySelector('.page-dropdown');
+  const list = document.getElementById('page-dropdown-list');
+  if (dropdown && !dropdown.contains(e.target) && list) {
+    list.classList.remove('show');
+  }
+});
+
+// Enter key to join
+document.getElementById('input-pin').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') joinSession();
+});
+document.getElementById('input-name').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') joinSession();
+});
+
+// ===== EXPORT REPORT =====
+function exportReport(e, format) {
+  const sessionId = currentState.sessionId || 'default';
+  const btn = e.target;
+  const originalText = btn.textContent;
+  btn.textContent = '⏳ 导出中...';
+  btn.disabled = true;
+
+  let url, fileExt, fileName;
+  if (format === 'csv') {
+    url = `/api/report-csv?session=${encodeURIComponent(sessionId)}`;
+    fileExt = 'csv';
+    fileName = `FGD报告_${sessionId}`;
+  } else {
+    url = `/api/report?session=${encodeURIComponent(sessionId)}`;
+    fileExt = 'md';
+    fileName = `FGD报告_${sessionId}`;
+  }
+  const dateStr = new Date().toISOString().slice(0, 10);
+
+  fetch(url)
+    .then(res => {
+      if (!res.ok) throw new Error('服务器返回 ' + res.status);
+      return res.blob();  // 直接获取原始字节流，避免 text() 的编解码破坏 BOM
+    })
+    .then(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${fileName}_${dateStr}.${fileExt}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+      btn.textContent = '✅ 导出成功';
+      btn.style.background = 'var(--accent2)';
+      setTimeout(() => { btn.textContent = originalText; btn.style.background = ''; btn.disabled = false; }, 3000);
+    })
+    .catch(err => {
+      alert('导出失败: ' + err.message);
+      btn.textContent = originalText;
+      btn.disabled = false;
+    });
+}
+</script>
+<div id="image-modal" class="image-modal-overlay" onclick="if(event.target===this)this.classList.remove('active')"></div>
+</body>
+</html>
